@@ -411,6 +411,7 @@ UI_SOURCES = [
     ("ui_title_sheet.png", [1], ["title"]),
 ]
 PANEL_INSET = 16  # the panel's carved border; stretch only inside it
+BOARD_SIZE = (280, 164)  # the game-over board, the panel lengthened
 
 
 def build_ui(root):
@@ -418,8 +419,63 @@ def build_ui(root):
     items = []
     for source, counts, names in UI_SOURCES:
         items += pixelate_frames(os.path.join(root, "Art", "Source", source), counts, names,
-                                 sky="magenta")
-    return pack_shelves(items, max_w=256, pad=2)
+                                 sky="magenta_shadows")
+    panel = dict(items)["panel"]
+    items.append(("board", stretch_tiled(panel, *BOARD_SIZE)))
+    return pack_shelves(items, max_w=BOARD_SIZE[0], pad=2)
+
+
+def _column(c, x):
+    return [c.px[y][x] or (0, 0, 0, 0) for y in range(c.h)]
+
+
+def _greenness(col):
+    return sum(1 for r, g, b, a in col if a and g > r + 25 and g > b + 25)
+
+
+def _repeat_block(c, length):
+    """Columns 0..a+P, then the block a..a+P again and again, then the rest:
+    a carved border pattern of period P keeps its rhythm when lengthened.
+    P and a are picked so the block joins itself seamlessly and holds as
+    few vine (green) pixels as possible. Returns a list of columns."""
+    cols = [_column(c, x) for x in range(c.w)]
+    margin = PANEL_INSET
+    best = None
+    for period in range(4, 16):
+        for a in range(margin, c.w - margin - period):
+            seam = sum(abs(p - q) for u, v in zip(cols[a], cols[a + period]) for p, q in zip(u, v))
+            green = sum(_greenness(cols[x]) for x in range(a, a + period))
+            cost = seam + 400 * green
+            if best is None or cost < best[0]:
+                best = (cost, period, a)
+    _, period, a = best
+    repeats = max(0, round((length - c.w) / period))
+    block = cols[a:a + period]
+    return cols[:a + period] + block * repeats + cols[a + period:]
+
+
+def _transpose(c):
+    t = Canvas(c.h, c.w)
+    for y in range(c.h):
+        for x in range(c.w):
+            t.px[x][y] = c.px[y][x]
+    return t
+
+
+def _from_columns(cols):
+    c = Canvas(len(cols), len(cols[0]))
+    for x, col in enumerate(cols):
+        for y, p in enumerate(col):
+            c.px[y][x] = p if p[3] else None
+    return c
+
+
+def stretch_tiled(c, width, height):
+    """Lengthen a framed panel to about width x height by repeating one
+    period of its border pattern, first across, then down (pixel-exact,
+    unlike a stretched nine-slice)."""
+    wide = _from_columns(_repeat_block(c, width))
+    return _transpose(_from_columns(_repeat_block(_transpose(wide), height)))
 
 
 # ---------------------------------------------------------------------------
@@ -472,23 +528,6 @@ def crop(sheet, f):
         for x in range(f["w"]):
             c.px[y][x] = sheet.px[f["y"] + y][f["x"] + x]
     return c
-
-
-def nine_slice(src, inset, w, h):
-    """Stretch `src` to w x h, keeping `inset` pixels of border unscaled."""
-    out = Canvas(w, h)
-
-    def source(i, size, total):
-        if i < inset:
-            return i
-        if i >= size - inset:
-            return total - (size - i)
-        return inset + (i - inset) * (total - 2 * inset) // (size - 2 * inset)
-
-    for y in range(h):
-        for x in range(w):
-            out.px[y][x] = src.px[source(y, h, src.h)][source(x, w, src.w)]
-    return out
 
 
 def write_previews(sheets, out_dir):
@@ -549,7 +588,7 @@ def write_previews(sheets, out_dir):
     over.blit(title, (over.w - title.w) // 2, 50)
     label = ui("label_game_over")
     over.blit(label, (over.w - label.w) // 2, 188)
-    panel = nine_slice(ui("panel"), PANEL_INSET, 280, 164)
+    panel = ui("board")
     px0, py0 = (over.w - panel.w) // 2, 232
     over.blit(panel, px0, py0)
     medal = ui("medal_sun")

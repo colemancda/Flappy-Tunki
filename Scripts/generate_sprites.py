@@ -120,53 +120,10 @@ def circle(cx, cy, r):
     return ellipse(cx, cy, r, r)
 
 
-def rect(x, y, w, h):
-    return {(i, j) for j in range(y, y + h) for i in range(x, x + w)}
-
-
-def polygon(pts):
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    m = set()
-    for y in range(math.floor(min(ys)), math.ceil(max(ys)) + 1):
-        for x in range(math.floor(min(xs)), math.ceil(max(xs)) + 1):
-            px, py = x + 0.5, y + 0.5
-            inside = False
-            j = len(pts) - 1
-            for i in range(len(pts)):
-                xi, yi = pts[i]
-                xj, yj = pts[j]
-                if (yi > py) != (yj > py) and px < (xj - xi) * (py - yi) / (yj - yi) + xi:
-                    inside = not inside
-                j = i
-            if inside:
-                m.add((x, y))
-    return m
-
-
 def rim(mask, dx, dy, depth=1):
     """Pixels of mask within `depth` steps of its edge in direction (dx, dy)."""
     return {(x, y) for x, y in mask
             if any((x + dx * k, y + dy * k) not in mask for k in range(1, depth + 1))}
-
-
-def outline(canvas, color, diagonal=False):
-    solid = canvas.opaque()
-    dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-    if diagonal:
-        dirs += [(1, 1), (1, -1), (-1, 1), (-1, -1)]
-    edge = set()
-    for x, y in solid:
-        for dx, dy in dirs:
-            p = (x + dx, y + dy)
-            if p not in solid and canvas.inside(*p):
-                edge.add(p)
-    canvas.fill(edge, color)
-
-
-def drop_shadow(canvas, color):
-    solid = canvas.opaque()
-    canvas.fill({(x, y + 1) for x, y in solid if (x, y + 1) not in solid}, color)
 
 
 def hash2(x, y, seed=0):
@@ -179,18 +136,8 @@ def hash2(x, y, seed=0):
 # Palette
 # ---------------------------------------------------------------------------
 
-INK = rgb(34, 20, 28)            # universal dark outline
-ORANGE_HI = rgb(255, 176, 64)
-ORANGE = rgb(250, 112, 22)
-ORANGE_SH = rgb(206, 66, 18)
 WHITE = rgb(255, 255, 255)
 
-STONE_HI = rgb(170, 176, 160)
-STONE = rgb(128, 136, 124)
-STONE_SH = rgb(92, 100, 94)
-STONE_INK = rgb(34, 40, 40)
-MOSS_HI = rgb(140, 190, 70)
-MOSS = rgb(86, 146, 58)
 
 # ---------------------------------------------------------------------------
 # Tunki (Andean cock-of-the-rock) frames, 52x52, facing right
@@ -450,194 +397,28 @@ def build_waterfall():
 
 
 # ---------------------------------------------------------------------------
-# UI: 5x7 pixel font, digits, labels, medals, buttons, panel
+# UI, built from the painted source sheets in Art/Source. Shown at 1 point
+# per pixel. Each sheet lists how many items each of its rows holds.
 # ---------------------------------------------------------------------------
 
-FONT = {
-    "0": ".###.|#...#|#..##|#.#.#|##..#|#...#|.###.",
-    "1": "..#..|.##..|#.#..|..#..|..#..|..#..|#####",
-    "2": ".###.|#...#|....#|..##.|.#...|#....|#####",
-    "3": ".###.|#...#|....#|..##.|....#|#...#|.###.",
-    "4": "...#.|..##.|.#.#.|#..#.|#####|...#.|...#.",
-    "5": "#####|#....|####.|....#|....#|#...#|.###.",
-    "6": "..##.|.#...|#....|####.|#...#|#...#|.###.",
-    "7": "#####|....#|...#.|..#..|.#...|.#...|.#...",
-    "8": ".###.|#...#|#...#|.###.|#...#|#...#|.###.",
-    "9": ".###.|#...#|#...#|.####|....#|...#.|.##..",
-    "A": ".###.|#...#|#...#|#####|#...#|#...#|#...#",
-    "B": "####.|#...#|#...#|####.|#...#|#...#|####.",
-    "C": ".###.|#...#|#....|#....|#....|#...#|.###.",
-    "D": "###..|#..#.|#...#|#...#|#...#|#..#.|###..",
-    "E": "#####|#....|#....|####.|#....|#....|#####",
-    "F": "#####|#....|#....|####.|#....|#....|#....",
-    "G": ".###.|#...#|#....|#.###|#...#|#...#|.####",
-    "H": "#...#|#...#|#...#|#####|#...#|#...#|#...#",
-    "I": "#####|..#..|..#..|..#..|..#..|..#..|#####",
-    "K": "#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#",
-    "L": "#....|#....|#....|#....|#....|#....|#####",
-    "M": "#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#",
-    "N": "#...#|##..#|#.#.#|#..##|#...#|#...#|#...#",
-    "O": ".###.|#...#|#...#|#...#|#...#|#...#|.###.",
-    "P": "####.|#...#|#...#|####.|#....|#....|#....",
-    "R": "####.|#...#|#...#|####.|#.#..|#..#.|#...#",
-    "S": ".####|#....|#....|.###.|....#|....#|####.",
-    "T": "#####|..#..|..#..|..#..|..#..|..#..|..#..",
-    "U": "#...#|#...#|#...#|#...#|#...#|#...#|.###.",
-    "V": "#...#|#...#|#...#|#...#|#...#|.#.#.|..#..",
-    "W": "#...#|#...#|#...#|#.#.#|#.#.#|##.##|#...#",
-    "Y": "#...#|#...#|.#.#.|..#..|..#..|..#..|..#..",
-    "!": "..#..|..#..|..#..|..#..|..#..|.....|..#..",
-}
-
-
-def text(s, scale, top, bottom, ink=INK, shadow=True):
-    gw, gh = 5 * scale, 7 * scale
-    advance = gw + scale
-    width = sum(3 * scale if ch == " " else advance for ch in s) - scale
-    c = Canvas(width + 2, gh + 2 + (1 if shadow else 0))
-    x = 1
-    for ch in s:
-        if ch == " ":
-            x += 3 * scale
-            continue
-        rows = FONT[ch].split("|")
-        for gy, row in enumerate(rows):
-            for gx, bit in enumerate(row):
-                if bit != "#":
-                    continue
-                for sy in range(scale):
-                    for sx in range(scale):
-                        py = gy * scale + sy
-                        col = top if py < gh // 2 else bottom
-                        c.set(x + gx * scale + sx, 1 + py, col)
-        x += advance
-    outline(c, ink, diagonal=True)
-    if shadow:
-        drop_shadow(c, ink)
-    return c
-
-
-HAND = [
-    ".....##......",
-    "....#hs#.....",
-    "....#hs#.....",
-    "....#hs#.....",
-    "....#hs####..",
-    "....#hs#ss###",
-    ".##.#hs#ss#s#",
-    "#hs##hssssss#",
-    "#hss#sssssss#",
-    ".#hsssssssss#",
-    "..#ssssssssd#",
-    "..#sssssssdd#",
-    "...#sssssdd#.",
-    "...#ssssddd#.",
-    "....#######..",
+UI_SOURCES = [
+    ("ui_text_sheet.png", [10, 2, 4],
+     [f"digit_{d}" for d in "0123456789"]
+     + ["label_get_ready", "label_game_over", "label_score", "label_best", "label_new", "label_tap"]),
+    ("ui_icons_sheet.png", [4, 4],
+     ["medal_bronze", "medal_silver", "medal_gold", "medal_sun",
+      "hand", "button_play", "button_retry", "panel"]),
+    ("ui_title_sheet.png", [1], ["title"]),
 ]
+PANEL_INSET = 16  # the panel's carved border; stretch only inside it
 
 
-def draw_hand():
-    cols = {"#": INK, "s": rgb(250, 206, 170), "h": rgb(255, 236, 214), "d": rgb(214, 158, 128)}
-    c = Canvas(len(HAND[0]), len(HAND))
-    for y, row in enumerate(HAND):
-        for x, ch in enumerate(row):
-            if ch in cols:
-                c.set(x, y, cols[ch])
-    return c
-
-
-def star(cx, cy, r_out, r_in):
-    pts = []
-    for i in range(10):
-        r = r_out if i % 2 == 0 else r_in
-        a = -math.pi / 2 + i * math.pi / 5
-        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-    return polygon(pts)
-
-
-def draw_medal(hi, base, sh, ribbon):
-    c = Canvas(24, 32)
-    left = polygon([(5, 0), (10, 0), (13, 12), (9, 12)])
-    right = polygon([(14, 0), (19, 0), (15, 12), (11, 12)])
-    c.fill(right, lerp_color(ribbon, INK, 0.3))
-    c.fill(left, ribbon)
-    disc = circle(12, 21, 9.5)
-    inner = circle(12, 21, 7.5)
-    c.fill(disc, sh)
-    c.fill(rim(disc, -1, -1, 1), base)
-    c.fill(inner, base)
-    c.fill(rim(inner, -1, -1, 1), hi)
-    c.fill(rim(inner, 1, 1, 1), sh)
-    s = star(12, 21.5, 5, 2.2)
-    c.fill(s, hi)
-    c.fill(rim(s, 1, 1), sh)
-    c.set(8, 16, WHITE)
-    outline(c, INK)
-    return c
-
-
-def draw_button(label, base, hi, sh, w=48, h=20):
-    c = Canvas(w, h + 1)
-    body = rect(1, 0, w - 2, h) | rect(0, 1, w, h - 2)
-    c.fill(body, base)
-    c.fill({p for p in body if p[1] < h // 2 - 1}, hi)
-    c.fill(rim(body, 0, 1, 2), sh)
-    outline(c, INK)
-    for x in range(1, w - 1):
-        c.set(x, h, INK)  # bottom lip
-    t = text(label, 1, WHITE, rgb(230, 230, 236), shadow=False)
-    c.blit(t, (w - t.w) // 2, (h - t.h) // 2 - 1)
-    return c
-
-
-def draw_panel(size=24):
-    """Mossy stone tablet; use as a 9-slice with an 8px inset."""
-    c = Canvas(size, size)
-    body = rect(1, 0, size - 2, size) | rect(0, 1, size, size - 2)
-    c.fill(body, STONE)
-    c.fill(rim(body, -1, -1, 2), STONE_HI)
-    c.fill(rim(body, 1, 1, 2), STONE_SH)
-    inner = rect(4, 4, size - 8, size - 8)
-    c.fill(inner, rgb(146, 152, 138))
-    c.fill(rim(inner, -1, -1, 1), STONE_SH)
-    c.fill(rim(inner, 1, 1, 1), STONE_HI)
-    for x, y in [(1, 1), (2, 1), (1, 2), (size - 3, size - 2), (size - 2, size - 2), (size - 2, size - 3)]:
-        c.set(x, y, MOSS)
-    c.set(2, 2, MOSS_HI)
-    outline_mask = {(x, y) for x in range(size) for y in range(size)} - body
-    c.fill(outline_mask, None)
-    # crisp border
-    for x in range(size):
-        for y in range(size):
-            if (x, y) in body and ((x in (0, size - 1)) or (y in (0, size - 1))):
-                c.set(x, y, STONE_INK)
-    return c
-
-
-def build_ui():
-    yellow_hi, yellow = rgb(255, 236, 110), rgb(250, 192, 40)
+def build_ui(root):
+    from pixelate_sheet import pixelate_frames  # imports this module, so load lazily
     items = []
-    for d in "0123456789":
-        items.append((f"digit_big_{d}", text(d, 2, WHITE, rgb(226, 228, 236))))
-    for d in "0123456789":
-        items.append((f"digit_small_{d}", text(d, 1, WHITE, rgb(226, 228, 236))))
-    items += [
-        ("title", text("FLAPPY TUNKI", 2, ORANGE_HI, ORANGE)),
-        ("label_get_ready", text("GET READY", 2, yellow_hi, yellow)),
-        ("label_game_over", text("GAME OVER", 2, ORANGE_HI, rgb(232, 72, 40))),
-        ("label_tap", text("TAP!", 1, yellow_hi, yellow)),
-        ("label_score", text("SCORE", 1, yellow_hi, yellow)),
-        ("label_best", text("BEST", 1, yellow_hi, yellow)),
-        ("label_new", text("NEW", 1, WHITE, WHITE, ink=rgb(200, 40, 40))),
-        ("hand", draw_hand()),
-        ("medal_bronze", draw_medal(rgb(240, 176, 116), rgb(206, 128, 66), rgb(140, 78, 40), rgb(60, 110, 200))),
-        ("medal_silver", draw_medal(rgb(250, 252, 255), rgb(206, 212, 224), rgb(140, 146, 164), rgb(60, 110, 200))),
-        ("medal_gold", draw_medal(rgb(255, 244, 150), rgb(250, 200, 50), rgb(196, 132, 24), rgb(210, 50, 50))),
-        ("medal_sun", draw_medal(rgb(255, 214, 130), rgb(250, 140, 30), rgb(190, 70, 20), rgb(210, 50, 50))),
-        ("button_play", draw_button("PLAY", rgb(86, 170, 70), rgb(130, 210, 90), rgb(48, 112, 52))),
-        ("button_retry", draw_button("RETRY", ORANGE, ORANGE_HI, ORANGE_SH)),
-        ("panel", draw_panel()),
-    ]
+    for source, counts, names in UI_SOURCES:
+        items += pixelate_frames(os.path.join(root, "Art", "Source", source), counts, names,
+                                 sky="magenta")
     return pack_shelves(items, max_w=256, pad=2)
 
 
@@ -693,6 +474,23 @@ def crop(sheet, f):
     return c
 
 
+def nine_slice(src, inset, w, h):
+    """Stretch `src` to w x h, keeping `inset` pixels of border unscaled."""
+    out = Canvas(w, h)
+
+    def source(i, size, total):
+        if i < inset:
+            return i
+        if i >= size - inset:
+            return total - (size - i)
+        return inset + (i - inset) * (total - 2 * inset) // (size - 2 * inset)
+
+    for y in range(h):
+        for x in range(w):
+            out.px[y][x] = src.px[source(y, h, src.h)][source(x, w, src.w)]
+    return out
+
+
 def write_previews(sheets, out_dir):
     get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
     W, H = 195, 422  # 390x844 points at 2 points per pixel
@@ -732,17 +530,44 @@ def write_previews(sheets, out_dir):
     for x in range(0, 2 * W, ground.w):
         out.blit(ground, x, 2 * H - ground.h)
 
-    fg = Canvas(W, H)
-    fg.blit(get("ui.png", "label_score"), (W - get("ui.png", "label_score").w) // 2, 34)
-    d0, d5 = get("ui.png", "digit_big_0"), get("ui.png", "digit_big_5")
-    fg.blit(d0, W // 2 - d0.w, 46)
-    fg.blit(d5, W // 2 + 1, 46)
-    tap = get("ui.png", "label_tap")
-    fg.blit(tap, 100 - tap.w // 2, 110)
-    fg.blit(get("ui.png", "hand"), 94, 122)
-    out.blit(fg.scaled(2), 0, 0)
+    base = crop(out, {"x": 0, "y": 0, "w": out.w, "h": out.h})  # before the HUD
+    ui = lambda name: get("ui.png", name)
+    score = ui("label_score")
+    out.blit(score, (2 * W - score.w) // 2, 70)
+    d0, d5 = ui("digit_0"), ui("digit_5")
+    out.blit(d0, W - d0.w - 1, 100)
+    out.blit(d5, W + 1, 100)
+    tap = ui("label_tap")
+    out.blit(tap, 200 - tap.w // 2, 226)
+    out.blit(ui("hand"), 182, 254)
     out.blit(get("tunki.png", "tunki_flap_0"), 170, 360)
     out.save(os.path.join(out_dir, "preview_gameplay.png"))
+
+    # game-over screen: title, stretched panel with medal and score, buttons
+    over = base
+    title = ui("title")
+    over.blit(title, (over.w - title.w) // 2, 50)
+    label = ui("label_game_over")
+    over.blit(label, (over.w - label.w) // 2, 188)
+    panel = nine_slice(ui("panel"), PANEL_INSET, 280, 164)
+    px0, py0 = (over.w - panel.w) // 2, 232
+    over.blit(panel, px0, py0)
+    medal = ui("medal_sun")
+    over.blit(medal, px0 + 34, py0 + (panel.h - medal.h) // 2)
+    for i, (name, digits) in enumerate([("label_score", "42"), ("label_best", "57")]):
+        top = py0 + 18 + i * 68
+        over.blit(ui(name), px0 + 116, top)
+        x = px0 + 116
+        for d in digits:
+            g = ui("digit_" + d)
+            over.blit(g, x, top + 26)
+            x += g.w + 1
+    over.blit(ui("label_new"), px0 + 116 + ui("label_best").w + 10, py0 + 18 + 68)
+    over.blit(get("tunki.png", "tunki_hit"), 250, 2 * H - ground.h - 30)
+    play, retry = ui("button_play"), ui("button_retry")
+    over.blit(play, over.w // 2 - play.w - 20, py0 + panel.h + 28)
+    over.blit(retry, over.w // 2 + 20, py0 + panel.h + 28)
+    over.save(os.path.join(out_dir, "preview_game_over.png"))
 
     # contact sheet of the packed sprite sheets on a checkerboard
     order = ["tunki.png", "pillars.png", "waterfall.png", "ground.png", "ui.png"]
@@ -764,7 +589,7 @@ def write_previews(sheets, out_dir):
 
 
 # Sheets drawn at a finer pixel scale than the default 2 points per pixel.
-POINTS_PER_PIXEL = {"tunki.png": 1, "pillars.png": 1, "ground.png": 1}
+POINTS_PER_PIXEL = {"tunki.png": 1, "pillars.png": 1, "ground.png": 1, "ui.png": 1}
 
 
 def main():
@@ -784,7 +609,7 @@ def main():
         "mountains_near.png": build_layer(root, "mountains_near"),
         "jungle.png": build_layer(root, "jungle"),
         "waterfall.png": build_waterfall(),
-        "ui.png": build_ui(),
+        "ui.png": build_ui(root),
     }
 
     manifest = {
@@ -796,7 +621,7 @@ def main():
                            "timePerFrame": 0.08},
             "waterfall": {"frames": ["waterfall_0", "waterfall_1", "waterfall_2"], "timePerFrame": 0.12},
         },
-        "nineSlice": {"panel": {"inset": 8}},
+        "nineSlice": {"panel": {"inset": PANEL_INSET}},
         "tiling": {
             "horizontal": ["ground", "clouds", "mountains_far", "mountains_near", "jungle", "sky"],
             "vertical": ["pillar_body"],

@@ -101,6 +101,17 @@ def knock_out_sky(px, w, h, min_level=215, max_spread=30):
                 stack.append(q)
 
 
+def knock_out_magenta(px, w, h):
+    """Make a magenta (#FF00FF) chroma-key background transparent, including
+    pockets enclosed by the artwork and blended magenta at its edges."""
+    for y in range(h):
+        row = px[y]
+        for x in range(w):
+            r, g, b, a = row[x]
+            if r > 150 and b > 150 and g < min(r, b) - 80:
+                row[x] = (r, g, b, 0)
+
+
 def find_frames(px, w, h, count, alpha_min=128):
     """Split the opaque area into `count` horizontal groups of columns."""
     col_has = [any(px[y][x][3] >= alpha_min for y in range(h)) for x in range(w)]
@@ -272,7 +283,9 @@ def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glin
     frames. Without `cell`, each frame is cropped tight with a 1px margin.
     """
     w, h, px = read_png(source)
-    if sky:  # plain light background to knock out first
+    if sky == "magenta":  # chroma-key background to knock out first
+        knock_out_magenta(px, w, h)
+    elif sky:  # plain light background to knock out first
         knock_out_sky(px, w, h)
     boxes = find_frames(px, w, h, count)
     fitted, phx, phy = estimate_grid(px, boxes)

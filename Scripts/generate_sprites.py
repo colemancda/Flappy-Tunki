@@ -632,6 +632,94 @@ def write_achievements(sheets, out_dir):
         f.write("\n")
 
 
+# ---------------------------------------------------------------------------
+# Game Center leaderboard: a 1024x1024 image of the bird flying into a gap
+# between the pillars, over the game's own background layers
+# ---------------------------------------------------------------------------
+
+LEADERBOARD = {
+    "id": ACHIEVEMENT_PREFIX + "best_score",
+    "referenceName": "Best Score",
+    "title": "Best Score",
+    "description": "Most pillars flown through in one flight.",
+    "suffixSingular": " pillar",
+    "suffixPlural": " pillars",
+    "format": "integer",
+    "submission": "best score",
+    "sortOrder": "high to low",
+    "image": "best_score.png",
+}
+LEADERBOARD_GRID = 256  # image pixels across, one per game point; each becomes 4x4
+LEADERBOARD_IMAGE_SIZE = 1024
+
+
+def leaderboard_image(sheets):
+    get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
+    n = LEADERBOARD_GRID
+    image = Canvas(n, n)
+    sky = sheets["sky.png"][0]
+    for y in range(n):  # the sky's whole gradient, squeezed into the image
+        for x in range(n):
+            image.px[y][x] = sky.px[y * sky.h // n][x % sky.w]
+    ground = get("ground.png", "ground")
+    ground_top = n - 30  # the ground's top edge; its solid surface is a little lower
+    surface = ground_top + sheets["ground.png"][2]["solidTop"]
+
+    def strip(layer, bottom):  # a background layer, tiled across, bottom at `bottom`
+        x = -layer.w // 3
+        while x < n:
+            image.blit(layer, x, bottom - layer.h)
+            x += layer.w
+
+    # background layers at half their size in the game, so they read as far off
+    strip(get("clouds.png", "clouds"), 96)
+    strip(get("mountains_far.png", "mountains_far"), surface)
+    strip(get("jungle.png", "jungle"), surface + 4)
+
+    # the pillar pair: the upper capital at the top edge, the gap narrowed so
+    # the lower capital stands clear of the ground
+    info = sheets["pillars.png"][2]
+    cap_up, cap_down = get("pillars.png", "pillar_cap_up"), get("pillars.png", "pillar_cap_down")
+    body = get("pillars.png", "pillar_body")
+    center = 176
+    down_y = 0
+    gap_top = down_y + cap_down.h - info["capDownSolidBottom"]
+    gap_bottom = gap_top + 80
+    up_y = gap_bottom - info["capUpSolidTop"]
+    y = up_y + cap_up.h
+    while y < n:
+        image.blit(body, center - body.w // 2, y)
+        y += body.h
+    image.blit(cap_up, center - cap_up.w // 2, up_y)
+    y = down_y - body.h
+    while y > -body.h:
+        image.blit(body, center - body.w // 2, y)
+        y -= body.h
+    image.blit(cap_down, center - cap_down.w // 2, down_y)
+
+    x = -30
+    while x < n:  # the ground in front of the pillars' feet
+        image.blit(ground, x, ground_top)
+        x += ground.w
+
+    bird = get("tunki.png", "tunki_flap_0")  # wings raised, heading into the gap
+    image.blit(bird, center - cap_up.w // 2 - bird.w // 2 - 6, (gap_top + gap_bottom) // 2 - bird.h // 2)
+
+    for y in range(n):  # Game Center images are fully opaque
+        for x in range(n):
+            r, g, b, a = image.px[y][x]
+            image.px[y][x] = (r, g, b, 255)
+    return image.scaled(LEADERBOARD_IMAGE_SIZE // n)
+
+
+def write_leaderboard(sheets, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    leaderboard_image(sheets).save(os.path.join(out_dir, LEADERBOARD["image"]), opaque=True)
+    with open(os.path.join(out_dir, "leaderboards.json"), "w") as f:
+        json.dump([LEADERBOARD], f, indent=2)
+        f.write("\n")
+
+
 def write_previews(sheets, out_dir):
     get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
     W, H = 195, 422  # 390x844 points at 2 points per pixel
@@ -784,6 +872,7 @@ def main():
     icon_set = os.path.join(root, "FlappyTunki", "Assets.xcassets", "AppIcon.appiconset")
     build_icon(sheets).save(os.path.join(icon_set, "AppIcon.png"), opaque=True)
     write_achievements(sheets, os.path.join(root, "Art", "Achievements"))
+    write_leaderboard(sheets, os.path.join(root, "Art", "Leaderboards"))
 
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)

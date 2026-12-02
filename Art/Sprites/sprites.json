@@ -137,57 +137,57 @@
     },
     "clouds.png": {
       "size": [
-        256,
-        80
+        119,
+        54
       ],
       "frames": {
         "clouds": {
           "x": 0,
           "y": 0,
-          "w": 256,
-          "h": 80
+          "w": 119,
+          "h": 54
         }
       }
     },
     "mountains_far.png": {
       "size": [
-        256,
-        150
+        120,
+        119
       ],
       "frames": {
         "mountains_far": {
           "x": 0,
           "y": 0,
-          "w": 256,
-          "h": 150
+          "w": 120,
+          "h": 119
         }
       }
     },
     "mountains_near.png": {
       "size": [
-        256,
-        130
+        120,
+        90
       ],
       "frames": {
         "mountains_near": {
           "x": 0,
           "y": 0,
-          "w": 256,
-          "h": 130
+          "w": 120,
+          "h": 90
         }
       }
     },
     "jungle.png": {
       "size": [
-        256,
-        110
+        174,
+        102
       ],
       "frames": {
         "jungle": {
           "x": 0,
           "y": 0,
-          "w": 256,
-          "h": 110
+          "w": 174,
+          "h": 102
         }
       }
     },

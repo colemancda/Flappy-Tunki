@@ -81,29 +81,30 @@
     },
     "pillars.png": {
       "size": [
-        116,
-        26
+        195,
+        93
       ],
       "frames": {
         "pillar_body": {
           "x": 0,
           "y": 0,
-          "w": 32,
-          "h": 16
+          "w": 45,
+          "h": 23
         },
         "pillar_cap_up": {
-          "x": 34,
+          "x": 47,
           "y": 0,
-          "w": 40,
-          "h": 24
+          "w": 73,
+          "h": 82
         },
         "pillar_cap_down": {
-          "x": 76,
+          "x": 122,
           "y": 0,
-          "w": 40,
-          "h": 26
+          "w": 73,
+          "h": 93
         }
-      }
+      },
+      "pointsPerPixel": 1
     },
     "ground.png": {
       "size": [
@@ -433,5 +434,10 @@
         }
       }
     }
+  },
+  "pillar": {
+    "shaftWidth": 45,
+    "capUpSolidTop": 17,
+    "capDownSolidBottom": 21
   }
 }

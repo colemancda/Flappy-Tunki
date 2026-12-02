@@ -84,6 +84,23 @@ def read_png(path):
 # ---------------------------------------------------------------------------
 
 
+def knock_out_sky(px, w, h, min_level=215, max_spread=30):
+    """Make the plain light background transparent, flood-filling from the
+    top edge so light pixels inside the artwork are kept."""
+    def is_sky(p):
+        return p[3] and min(p[:3]) >= min_level and max(p[:3]) - min(p[:3]) <= max_spread
+
+    stack = [(x, 0) for x in range(w) if is_sky(px[0][x])]
+    seen = set(stack)
+    while stack:
+        x, y = stack.pop()
+        px[y][x] = (px[y][x][0], px[y][x][1], px[y][x][2], 0)
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= q[0] < w and 0 <= q[1] < h and q not in seen and is_sky(px[q[1]][q[0]]):
+                seen.add(q)
+                stack.append(q)
+
+
 def find_frames(px, w, h, count, alpha_min=128):
     """Split the opaque area into `count` horizontal groups of columns."""
     col_has = [any(px[y][x][3] >= alpha_min for y in range(h)) for x in range(w)]
@@ -246,7 +263,7 @@ def add_eye_glint(c, dark=150, light=180):
 
 
 def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glint=False,
-                    grid=None, color_distance=38, log=sys.stderr):
+                    grid=None, color_distance=38, sky=False, outline=True, log=sys.stderr):
     """Return [(name, Canvas)] for the `count` sprites found in `source`.
 
     With `cell`, every frame is placed in a cell x cell canvas; with
@@ -255,6 +272,8 @@ def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glin
     frames. Without `cell`, each frame is cropped tight with a 1px margin.
     """
     w, h, px = read_png(source)
+    if sky:  # plain light background to knock out first
+        knock_out_sky(px, w, h)
     boxes = find_frames(px, w, h, count)
     fitted, phx, phy = estimate_grid(px, boxes)
     if grid:
@@ -304,7 +323,7 @@ def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glin
                 if col is not None:
                     c.set(ox + x, oy + y, (*nearest(col, palette), 255))
         # 1px outline wherever the painted outline was lost
-        solid = c.opaque()
+        solid = c.opaque() if outline else set()
         for x, y in list(solid):
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 q = (x + dx, y + dy)

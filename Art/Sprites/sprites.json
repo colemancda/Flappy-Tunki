@@ -108,17 +108,18 @@
     },
     "ground.png": {
       "size": [
-        64,
-        48
+        120,
+        95
       ],
       "frames": {
         "ground": {
           "x": 0,
           "y": 0,
-          "w": 64,
-          "h": 48
+          "w": 120,
+          "h": 95
         }
-      }
+      },
+      "pointsPerPixel": 1
     },
     "sky.png": {
       "size": [
@@ -439,5 +440,8 @@
     "shaftWidth": 45,
     "capUpSolidTop": 17,
     "capDownSolidBottom": 21
+  },
+  "ground": {
+    "solidTop": 17
   }
 }

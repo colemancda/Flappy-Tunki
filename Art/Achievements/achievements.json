@@ -1,0 +1,79 @@
+[
+  {
+    "id": "com.colemancda.FlappyTunki.first_flight",
+    "referenceName": "First Flight",
+    "title": "First Flight",
+    "preEarnedDescription": "Fly through your first pair of pillars.",
+    "earnedDescription": "You flew through your first pair of pillars.",
+    "points": 10,
+    "hidden": false,
+    "repeatable": false,
+    "image": "first_flight.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.bronze_medal",
+    "referenceName": "Bronze Medal",
+    "title": "Bronze Medal",
+    "preEarnedDescription": "Score 10 in one flight.",
+    "earnedDescription": "You scored 10 in one flight.",
+    "points": 10,
+    "hidden": false,
+    "repeatable": false,
+    "image": "bronze_medal.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.silver_medal",
+    "referenceName": "Silver Medal",
+    "title": "Silver Medal",
+    "preEarnedDescription": "Score 20 in one flight.",
+    "earnedDescription": "You scored 20 in one flight.",
+    "points": 20,
+    "hidden": false,
+    "repeatable": false,
+    "image": "silver_medal.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.gold_medal",
+    "referenceName": "Gold Medal",
+    "title": "Gold Medal",
+    "preEarnedDescription": "Score 30 in one flight.",
+    "earnedDescription": "You scored 30 in one flight.",
+    "points": 30,
+    "hidden": false,
+    "repeatable": false,
+    "image": "gold_medal.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.sun_medal",
+    "referenceName": "Medal of the Sun",
+    "title": "Medal of the Sun",
+    "preEarnedDescription": "Score 40 in one flight.",
+    "earnedDescription": "You scored 40 in one flight and earned the medal of the sun.",
+    "points": 50,
+    "hidden": false,
+    "repeatable": false,
+    "image": "sun_medal.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.pillars_500",
+    "referenceName": "Stone Counter",
+    "title": "Stone Counter",
+    "preEarnedDescription": "Fly past 500 pillars in all.",
+    "earnedDescription": "You flew past 500 pillars.",
+    "points": 30,
+    "hidden": false,
+    "repeatable": false,
+    "image": "pillars_500.png"
+  },
+  {
+    "id": "com.colemancda.FlappyTunki.rounds_50",
+    "referenceName": "Never Give Up",
+    "title": "Never Give Up",
+    "preEarnedDescription": "Play 50 rounds.",
+    "earnedDescription": "You played 50 rounds.",
+    "points": 20,
+    "hidden": false,
+    "repeatable": false,
+    "image": "rounds_50.png"
+  }
+]

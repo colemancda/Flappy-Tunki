@@ -1,0 +1,14 @@
+[
+  {
+    "id": "com.colemancda.FlappyTunki.best_score",
+    "referenceName": "Best Score",
+    "title": "Best Score",
+    "description": "Most pillars flown through in one flight.",
+    "suffixSingular": " pillar",
+    "suffixPlural": " pillars",
+    "format": "integer",
+    "submission": "best score",
+    "sortOrder": "high to low",
+    "image": "best_score.png"
+  }
+]

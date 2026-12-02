@@ -1,0 +1,436 @@
+{
+  "pointsPerPixel": 2,
+  "filtering": "nearest",
+  "origin": "top-left; SpriteKit texture rects are bottom-left, flip y",
+  "animations": {
+    "tunki_flap": {
+      "frames": [
+        "tunki_flap_0",
+        "tunki_flap_1",
+        "tunki_flap_2",
+        "tunki_flap_1"
+      ],
+      "timePerFrame": 0.08
+    },
+    "waterfall": {
+      "frames": [
+        "waterfall_0",
+        "waterfall_1",
+        "waterfall_2"
+      ],
+      "timePerFrame": 0.12
+    }
+  },
+  "nineSlice": {
+    "panel": {
+      "inset": 8
+    }
+  },
+  "tiling": {
+    "horizontal": [
+      "ground",
+      "clouds",
+      "mountains_far",
+      "mountains_near",
+      "jungle",
+      "sky"
+    ],
+    "vertical": [
+      "pillar_body"
+    ]
+  },
+  "sheets": {
+    "tunki.png": {
+      "size": [
+        168,
+        32
+      ],
+      "frames": {
+        "tunki_flap_0": {
+          "x": 0,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        },
+        "tunki_flap_1": {
+          "x": 34,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        },
+        "tunki_flap_2": {
+          "x": 68,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        },
+        "tunki_glide": {
+          "x": 102,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        },
+        "tunki_hit": {
+          "x": 136,
+          "y": 0,
+          "w": 32,
+          "h": 32
+        }
+      }
+    },
+    "pillars.png": {
+      "size": [
+        116,
+        26
+      ],
+      "frames": {
+        "pillar_body": {
+          "x": 0,
+          "y": 0,
+          "w": 32,
+          "h": 16
+        },
+        "pillar_cap_up": {
+          "x": 34,
+          "y": 0,
+          "w": 40,
+          "h": 24
+        },
+        "pillar_cap_down": {
+          "x": 76,
+          "y": 0,
+          "w": 40,
+          "h": 26
+        }
+      }
+    },
+    "ground.png": {
+      "size": [
+        64,
+        48
+      ],
+      "frames": {
+        "ground": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 48
+        }
+      }
+    },
+    "sky.png": {
+      "size": [
+        64,
+        422
+      ],
+      "frames": {
+        "sky": {
+          "x": 0,
+          "y": 0,
+          "w": 64,
+          "h": 422
+        }
+      }
+    },
+    "clouds.png": {
+      "size": [
+        256,
+        80
+      ],
+      "frames": {
+        "clouds": {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 80
+        }
+      }
+    },
+    "mountains_far.png": {
+      "size": [
+        256,
+        150
+      ],
+      "frames": {
+        "mountains_far": {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 150
+        }
+      }
+    },
+    "mountains_near.png": {
+      "size": [
+        256,
+        130
+      ],
+      "frames": {
+        "mountains_near": {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 130
+        }
+      }
+    },
+    "jungle.png": {
+      "size": [
+        256,
+        110
+      ],
+      "frames": {
+        "jungle": {
+          "x": 0,
+          "y": 0,
+          "w": 256,
+          "h": 110
+        }
+      }
+    },
+    "waterfall.png": {
+      "size": [
+        58,
+        100
+      ],
+      "frames": {
+        "waterfall_0": {
+          "x": 0,
+          "y": 0,
+          "w": 18,
+          "h": 100
+        },
+        "waterfall_1": {
+          "x": 20,
+          "y": 0,
+          "w": 18,
+          "h": 100
+        },
+        "waterfall_2": {
+          "x": 40,
+          "y": 0,
+          "w": 18,
+          "h": 100
+        }
+      }
+    },
+    "ui.png": {
+      "size": [
+        251,
+        104
+      ],
+      "frames": {
+        "digit_big_0": {
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_1": {
+          "x": 14,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_2": {
+          "x": 28,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_3": {
+          "x": 42,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_4": {
+          "x": 56,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_5": {
+          "x": 70,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_6": {
+          "x": 84,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_7": {
+          "x": 98,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_8": {
+          "x": 112,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_big_9": {
+          "x": 126,
+          "y": 0,
+          "w": 12,
+          "h": 17
+        },
+        "digit_small_0": {
+          "x": 140,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_1": {
+          "x": 149,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_2": {
+          "x": 158,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_3": {
+          "x": 167,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_4": {
+          "x": 176,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_5": {
+          "x": 185,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_6": {
+          "x": 194,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_7": {
+          "x": 203,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_8": {
+          "x": 212,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "digit_small_9": {
+          "x": 221,
+          "y": 0,
+          "w": 7,
+          "h": 10
+        },
+        "title": {
+          "x": 0,
+          "y": 19,
+          "w": 138,
+          "h": 17
+        },
+        "label_get_ready": {
+          "x": 140,
+          "y": 19,
+          "w": 102,
+          "h": 17
+        },
+        "label_game_over": {
+          "x": 0,
+          "y": 38,
+          "w": 102,
+          "h": 17
+        },
+        "label_tap": {
+          "x": 104,
+          "y": 38,
+          "w": 25,
+          "h": 10
+        },
+        "label_score": {
+          "x": 131,
+          "y": 38,
+          "w": 31,
+          "h": 10
+        },
+        "label_best": {
+          "x": 164,
+          "y": 38,
+          "w": 25,
+          "h": 10
+        },
+        "label_new": {
+          "x": 191,
+          "y": 38,
+          "w": 19,
+          "h": 10
+        },
+        "hand": {
+          "x": 212,
+          "y": 38,
+          "w": 13,
+          "h": 15
+        },
+        "medal_bronze": {
+          "x": 227,
+          "y": 38,
+          "w": 24,
+          "h": 32
+        },
+        "medal_silver": {
+          "x": 0,
+          "y": 72,
+          "w": 24,
+          "h": 32
+        },
+        "medal_gold": {
+          "x": 26,
+          "y": 72,
+          "w": 24,
+          "h": 32
+        },
+        "medal_sun": {
+          "x": 52,
+          "y": 72,
+          "w": 24,
+          "h": 32
+        },
+        "button_play": {
+          "x": 78,
+          "y": 72,
+          "w": 48,
+          "h": 21
+        },
+        "button_retry": {
+          "x": 128,
+          "y": 72,
+          "w": 48,
+          "h": 21
+        },
+        "panel": {
+          "x": 178,
+          "y": 72,
+          "w": 24,
+          "h": 24
+        }
+      }
+    }
+  }
+}

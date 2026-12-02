@@ -32,6 +32,9 @@ final class GameScene: SKScene {
     private var score = 0
     private var best = UserDefaults.standard.integer(forKey: GameScene.bestKey)
     private var buttonsActive = false
+    private var controller: ControllerInput?
+    private var focusIndex = 1  // game-over button picked with a controller: 0 menu, 1 retry
+    private var isGamePaused = false
 
     #if DEBUG
     /// Debug builds launched with `-autopilot N` fly themselves through N
@@ -59,6 +62,12 @@ final class GameScene: SKScene {
         let scale = view.traitCollection.displayScale
         pixelScale = scale > 0 ? scale : 3
         _ = SoundPlayer.shared
+        if controller == nil {
+            let input = ControllerInput()
+            input.onAction = { [weak self] action in self?.handle(action) }
+            input.onConnectionChange = { [weak self] _ in self?.updateFocus() }
+            controller = input
+        }
         buildIfNeeded()
     }
 
@@ -187,11 +196,14 @@ final class GameScene: SKScene {
         show(startButton)
         title.setScale(1)
         title.run(.repeatForever(.sequence([.scale(to: 1.03, duration: 0.8), .scale(to: 1, duration: 0.8)])))
+        GameCenter.shared.showAccessPoint(true)
+        updateFocus()
     }
 
     private func showReady() {
         state = .ready
         resetRound()
+        GameCenter.shared.showAccessPoint(false)
         hide(title)
         hide(startButton)
         bird.hover(at: readyBirdPosition)
@@ -210,6 +222,7 @@ final class GameScene: SKScene {
     }
 
     private func resetRound() {
+        setPaused(false)
         score = 0
         buttonsActive = false
         pillarLayer.removeAllChildren()
@@ -245,6 +258,7 @@ final class GameScene: SKScene {
             best = score
             UserDefaults.standard.set(best, forKey: Self.bestKey)
         }
+        GameCenter.shared.roundEnded(score: score)
         run(.sequence([.wait(forDuration: 0.5), .run { [weak self] in self?.showGameOver(isNewBest: isNewBest) }]))
     }
 
@@ -276,6 +290,8 @@ final class GameScene: SKScene {
             self.show(self.menuButton)
             self.show(self.retryButton)
             self.buttonsActive = true
+            self.focusIndex = 1
+            self.updateFocus()
         }]))
     }
 
@@ -284,6 +300,10 @@ final class GameScene: SKScene {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         let point = touch.location(in: hud)
+        if isGamePaused {
+            setPaused(false)
+            return
+        }
         switch state {
         case .title:
             if hitTest(startButton, point) {
@@ -308,6 +328,79 @@ final class GameScene: SKScene {
         }
     }
 
+    // MARK: - Game controller
+
+    private func handle(_ action: ControllerInput.Action) {
+        if isGamePaused {
+            if action == .confirm || action == .pause { setPaused(false) }
+            return
+        }
+        switch (state, action) {
+        case (.title, .confirm):
+            press(startButton) { [weak self] in self?.showReady() }
+        case (.ready, .confirm):
+            startPlaying()
+            flap()
+        case (.playing, .confirm):
+            flap()
+        case (.playing, .pause):
+            setPaused(true)
+        case (.gameOver, .left), (.gameOver, .right):
+            guard buttonsActive else { return }
+            focusIndex = action == .left ? 0 : 1
+            SoundPlayer.shared.play(.button, volume: 0.4)
+            updateFocus()
+        case (.gameOver, .confirm):
+            guard buttonsActive else { return }
+            buttonsActive = false
+            if focusIndex == 0 {
+                press(menuButton) { [weak self] in self?.showTitle() }
+            } else {
+                press(retryButton) { [weak self] in self?.showReady() }
+            }
+        case (.gameOver, .back):
+            guard buttonsActive else { return }
+            buttonsActive = false
+            press(menuButton) { [weak self] in self?.showTitle() }
+        default:
+            break
+        }
+    }
+
+    /// With a controller connected, the button that A would press pulses.
+    private func updateFocus() {
+        let focused: SKNode?
+        switch state {
+        case .title: focused = startButton
+        case .gameOver where buttonsActive: focused = focusIndex == 0 ? menuButton : retryButton
+        default: focused = nil
+        }
+        for button in [startButton, menuButton, retryButton] as [SKNode] {
+            guard button.action(forKey: "focus") != nil else { continue }
+            button.removeAction(forKey: "focus")
+            button.setScale(1)
+        }
+        guard let focused, controller?.isConnected == true else { return }
+        let pulse = SKAction.sequence([.scale(to: 1.15, duration: 0.35), .scale(to: 1, duration: 0.35)])
+        focused.run(.repeatForever(pulse), withKey: "focus")
+    }
+
+    /// Menu on a controller pauses the flight; the get-ready label shows
+    /// while paused, and A, Menu or a tap carries on.
+    private func setPaused(_ paused: Bool) {
+        guard paused != isGamePaused else { return }
+        isGamePaused = paused
+        world.isPaused = paused
+        if paused {
+            getReady.removeAction(forKey: "fade")
+            getReady.isHidden = false
+            getReady.alpha = 1
+        } else {
+            hide(getReady, fade: false)
+            lastUpdate = 0
+        }
+    }
+
     private func flap() {
         bird.velocity = flapVelocity
         bird.beat()
@@ -319,6 +412,7 @@ final class GameScene: SKScene {
     }
 
     private func press(_ button: SKNode, then action: @escaping () -> Void) {
+        button.removeAction(forKey: "focus")
         SoundPlayer.shared.play(.button)
         button.run(.sequence([.scale(to: 0.9, duration: 0.05), .scale(to: 1, duration: 0.08), .run(action)]))
     }
@@ -326,6 +420,7 @@ final class GameScene: SKScene {
     // MARK: - Frame update
 
     override func update(_ currentTime: TimeInterval) {
+        guard !isGamePaused else { return }
         let dt = lastUpdate == 0 ? 0 : CGFloat(min(currentTime - lastUpdate, 1.0 / 30))
         lastUpdate = currentTime
         #if DEBUG
@@ -393,7 +488,7 @@ final class GameScene: SKScene {
     #if DEBUG
     private func steerAutopilot() {
         switch state {
-        case .title where !startButton.hasActions():
+        case .title where startButton.action(forKey: "fade") == nil:
             showReady()
         case .ready where getReady.alpha == 1:
             startPlaying()

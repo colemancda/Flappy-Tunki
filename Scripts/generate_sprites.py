@@ -310,15 +310,60 @@ def column_mismatch(c, x0, x1):
     return n
 
 
-def horizontal_tile(strip, min_width=60):
-    """Cut one seamless repeat out of a strip painted as a repeating pattern."""
+def pixel_mismatch(p, q):
+    if (p is None) != (q is None):
+        return 1
+    return 0 if p is None else int(sum(abs(p[i] - q[i]) for i in range(3)) > 60)
+
+
+def horizontal_tile(strip, min_width=60, overlap=24, periodic_tolerance=0.05):
+    """Cut one seamless horizontal repeat out of a painted strip.
+
+    Strips painted as a repeating pattern are cut at their period. Otherwise
+    the tile's last `overlap` columns are re-made with a minimum-error
+    boundary cut: each row switches from the tile's own continuation to the
+    columns that lead into its first column, at the point where the two
+    agree best, so the end of the tile flows into its start.
+    """
     def mean_mismatch(period):
         xs = range(0, strip.w - period)
         return sum(column_mismatch(strip, x, x + period) for x in xs) / len(xs)
 
     period = min(range(min_width, strip.w - 10), key=mean_mismatch)
-    x0 = min(range(0, strip.w - period), key=lambda x: column_mismatch(strip, x, x + period))
-    return crop(strip, {"x": x0, "y": 0, "w": period, "h": strip.h})
+    if mean_mismatch(period) <= periodic_tolerance * strip.h:
+        x0 = min(range(0, strip.w - period), key=lambda x: column_mismatch(strip, x, x + period))
+        return crop(strip, {"x": x0, "y": 0, "w": period, "h": strip.h})
+
+    def overlap_error(width):
+        return sum(column_mismatch(strip, width + k, k) for k in range(overlap))
+
+    width = min(range(min_width, strip.w - 2 * overlap), key=overlap_error)
+    # tile column i is strip column i + overlap; strip columns [0, overlap)
+    # are what naturally leads into the tile's first column
+    tile = crop(strip, {"x": overlap, "y": 0, "w": width, "h": strip.h})
+    err = [[pixel_mismatch(strip.get(width + k, y), strip.get(k, y)) for k in range(overlap)]
+           for y in range(strip.h)]
+    # dynamic programming over a vertical cut that moves at most 1px per row
+    cost = [err[0][:]]
+    back = []
+    for y in range(1, strip.h):
+        row, brow = [], []
+        for k in range(overlap):
+            j = min((j for j in (k - 1, k, k + 1) if 0 <= j < overlap), key=lambda j: cost[-1][j])
+            row.append(err[y][k] + cost[-1][j])
+            brow.append(j)
+        cost.append(row)
+        back.append(brow)
+    k = min(range(overlap), key=lambda j: cost[-1][j])
+    cuts = [k]
+    for brow in reversed(back):
+        k = brow[k]
+        cuts.append(k)
+    cuts.reverse()
+    for y, cut in enumerate(cuts):
+        for k in range(cut, overlap):
+            tile.set(width - overlap + k, y, strip.get(k, y))
+    return tile
 
 
 def build_ground(root):
@@ -333,10 +378,9 @@ def build_ground(root):
 
 
 # ---------------------------------------------------------------------------
-# Backgrounds (all tile horizontally)
+# Backgrounds (all tile horizontally). Shown at 2 points per pixel.
 # ---------------------------------------------------------------------------
 
-BG_W = 256
 BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 SKY_TOP = rgb(58, 128, 206)
@@ -356,143 +400,21 @@ def draw_sky(h=422, w=64, steps=9):
     return c
 
 
-def periodic(x, terms):
-    return sum(a * math.sin(2 * math.pi * k * x / BG_W + p) for a, k, p in terms)
+LAYER_SOURCES = {
+    # name: painted source strip on a magenta key background
+    "clouds": os.path.join("Art", "Source", "clouds_sheet.png"),
+    "mountains_far": os.path.join("Art", "Source", "mountains_far_sheet.png"),
+    "mountains_near": os.path.join("Art", "Source", "mountains_near_sheet.png"),
+    "jungle": os.path.join("Art", "Source", "jungle_sheet.png"),
+}
 
 
-def wrap_mask(mask):
-    return {(x % BG_W, y) for x, y in mask}
-
-
-def draw_clouds(h=80):
-    c = Canvas(BG_W, h)
-    rng = random.Random(3)
-    hi = rgb(255, 255, 255)
-    mid = rgb(236, 244, 250)
-    sh = rgb(196, 218, 236)
-    for cx in (20, 100, 175, 230):
-        cy = rng.randint(30, 55)
-        puff = set()
-        for _ in range(6):
-            puff |= circle(cx + rng.randint(-22, 22), cy + rng.randint(-6, 4), rng.randint(7, 13))
-        puff |= rect(cx - 26, cy + 2, 52, 8)
-        puff = {(x, y) for x, y in wrap_mask(puff) if y < cy + 10}
-        c.fill(puff, mid)
-        c.fill(rim(puff, 0, -1, 2), hi)
-        c.fill(rim(puff, 0, 1, 3), sh)
-    return c
-
-
-def ridge_fill(c, heights, base_col, hi_col, texture=None):
-    m = set()
-    for x in range(BG_W):
-        top = c.h - heights[x]
-        for y in range(max(0, top), c.h):
-            m.add((x, y))
-    c.fill(m, base_col)
-    # light comes from the upper left: up-slopes facing left get a lit rim
-    for x in range(BG_W):
-        top = c.h - heights[x]
-        left = c.h - heights[(x - 1) % BG_W]
-        if top < left:  # rising towards the right: lit face
-            for y in range(top, min(left + 1, c.h)):
-                c.set(x, y, hi_col)
-        c.set(x, top, hi_col)
-    if texture:
-        texture(m)
-    return m
-
-
-def mist(c, start, col):
-    for y in range(start, c.h):
-        t = (y - start) / max(1, c.h - start - 1)
-        for x in range(c.w):
-            if t * 16 > BAYER4[y % 4][x % 4]:
-                c.set(x, y, col)
-
-
-def draw_mountains_far(h=150):
-    c = Canvas(BG_W, h)
-    back = [round(96 + periodic(x, [(18, 2, 0.4), (10, 5, 1.7), (5, 11, 0.2)])
-                  + 24 * (1 - abs(math.sin(math.pi * x / BG_W * 3 + 0.6))) ** 3)
-            for x in range(BG_W)]
-    front = [round(62 + periodic(x, [(16, 3, 2.1), (8, 7, 0.9), (4, 13, 2.5)])
-                   + 22 * (1 - abs(math.sin(math.pi * x / BG_W * 2 + 1.9))) ** 4)
-             for x in range(BG_W)]
-    ridge_fill(c, back, rgb(150, 186, 214), rgb(178, 208, 228))
-    ridge_fill(c, front, rgb(118, 158, 196), rgb(146, 182, 212))
-    mist(c, h - 30, rgb(190, 222, 238))
-    return c
-
-
-def draw_mountains_near(h=130):
-    c = Canvas(BG_W, h)
-    heights = [round(70 + periodic(x, [(20, 2, 2.8), (12, 5, 0.3), (6, 9, 1.2)])
-                     + 26 * (1 - abs(math.sin(math.pi * x / BG_W * 2 + 0.3))) ** 4)
-               for x in range(BG_W)]
-    base = rgb(62, 120, 118)
-    lit = rgb(86, 148, 132)
-    dark = rgb(46, 96, 100)
-
-    def forest(m):
-        for x, y in m:
-            top = c.h - heights[x]
-            if y > top + 2 and hash2(x, y, 31) % 9 == 0:
-                c.set(x, y, dark)
-            if y == top - 1 + 0 and hash2(x, 0, 32) % 3 == 0:
-                c.set(x, y - 1, base)  # tree bumps on the skyline
-
-    ridge_fill(c, heights, base, lit, forest)
-    mist(c, h - 40, rgb(168, 212, 222))
-    return c
-
-
-def draw_jungle(h=110):
-    c = Canvas(BG_W, h)
-    rng = random.Random(42)
-    back_col, back_hi = rgb(34, 92, 62), rgb(52, 120, 72)
-    trunk_col, trunk_sh = rgb(92, 64, 44), rgb(64, 44, 34)
-    front_col, front_hi, front_sh = rgb(52, 128, 66), rgb(96, 170, 78), rgb(30, 86, 52)
-
-    # back canopy
-    for i in range(10):
-        cx = i * BG_W / 10 + rng.randint(-6, 6)
-        r = rng.randint(16, 24)
-        blob = wrap_mask(circle(cx, 30 + rng.randint(-6, 8), r))
-        blob = {p for p in blob if 0 <= p[1] < h}
-        c.fill(blob, back_col)
-        c.fill(rim(blob, -1, -1, 2), back_hi)
-    c.fill(rect(0, 40, BG_W, h - 40), back_col)
-    # trunks
-    for i in range(7):
-        tx = int(i * BG_W / 7 + 14)
-        trunk = rect(tx, 36, 4, h - 36)
-        c.fill(trunk, trunk_col)
-        c.fill(rect(tx + 3, 36, 1, h - 36), trunk_sh)
-    # hanging vines
-    for i in range(12):
-        vx = int(i * BG_W / 12 + 5)
-        for y in range(34, 34 + rng.randint(8, 22)):
-            c.set(vx + (1 if (y // 5) % 2 else 0), y, back_hi)
-    # front canopy row
-    for i in range(8):
-        cx = i * BG_W / 8 + rng.randint(-4, 4)
-        r = rng.randint(14, 20)
-        blob = wrap_mask(circle(cx, 72 + rng.randint(-5, 5), r))
-        blob = {p for p in blob if 0 <= p[1] < h}
-        c.fill(blob, front_col)
-        c.fill(rim(blob, -1, -1, 2), front_hi)
-        c.fill({p for p in rim(blob, 1, 1, 2) if p[1] > 70}, front_sh)
-    c.fill(rect(0, 84, BG_W, h - 84), front_col)
-    # leaf texture
-    for y in range(h):
-        for x in range(BG_W):
-            col = c.get(x, y)
-            if col in (front_col, back_col) and hash2(x, y, 44) % 11 == 0:
-                c.set(x, y, front_hi if col == front_col else back_hi)
-            elif col == front_col and y > 90 and hash2(x, y, 45) % 5 == 0:
-                c.set(x, y, front_sh)
-    return c
+def build_layer(root, name):
+    """One seamless parallax tile cut from a painted source strip."""
+    from pixelate_sheet import pixelate_frames  # imports this module, so load lazily
+    (_, strip), = pixelate_frames(os.path.join(root, LAYER_SOURCES[name]), 1, [name],
+                                  sky="magenta", outline=False)
+    return single(name, horizontal_tile(crop_opaque(strip)))
 
 
 def draw_waterfall_frame(frame, w=18, h=100):
@@ -778,13 +700,12 @@ def write_previews(sheets, out_dir):
     s.blit(sheets["sky.png"][0].scaled(1), 0, 0)
     for x in range(0, W, 64):
         s.blit(sheets["sky.png"][0], x, 0)
-    s.blit(sheets["clouds.png"][0], -30, 40)
-    s.blit(sheets["mountains_far.png"][0], -40, 300 - 150)
-    s.blit(get("waterfall.png", "waterfall_0"), 120, 300 - 120)
-    s.blit(sheets["mountains_near.png"][0], -10, 320 - 130)
-    s.blit(get("waterfall.png", "waterfall_1"), 30, 320 - 95)
-    s.blit(sheets["jungle.png"][0], -60, 380 - 110)
-
+    # parallax layers (2 points per pixel), each resting on a baseline
+    for name, bottom, shift in [("clouds.png", 150, 30), ("mountains_far.png", 295, 50),
+                                ("mountains_near.png", 330, 10), ("jungle.png", 390, 70)]:
+        layer = sheets[name][0]
+        for x in range(-shift, W, layer.w):
+            s.blit(layer, x, bottom - layer.h)
     out = s.scaled(2)  # background in points; sprites below are 1 point per pixel
 
     body = get("pillars.png", "pillar_body")
@@ -858,10 +779,10 @@ def main():
         "pillars.png": build_pillars(root),
         "ground.png": build_ground(root),
         "sky.png": single("sky", draw_sky()),
-        "clouds.png": single("clouds", draw_clouds()),
-        "mountains_far.png": single("mountains_far", draw_mountains_far()),
-        "mountains_near.png": single("mountains_near", draw_mountains_near()),
-        "jungle.png": single("jungle", draw_jungle()),
+        "clouds.png": build_layer(root, "clouds"),
+        "mountains_far.png": build_layer(root, "mountains_far"),
+        "mountains_near.png": build_layer(root, "mountains_near"),
+        "jungle.png": build_layer(root, "jungle"),
         "waterfall.png": build_waterfall(),
         "ui.png": build_ui(),
     }

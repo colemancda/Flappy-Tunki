@@ -167,7 +167,7 @@ def nearest(c, palette):
 HIGHLIGHT = (255, 255, 255)
 
 
-def sample_frame(px, box, grid, phx, phy):
+def sample_frame(px, box, grid, phx, phy, glints=False):
     """Sample one colour per art pixel on the global grid."""
     x0, y0, x1, y1 = box
     gx0 = math.floor((x0 - phx) / grid)
@@ -190,7 +190,7 @@ def sample_frame(px, box, grid, phx, phy):
                     if px[y][x][3] >= 128:
                         hits.append(px[y][x])
             highlights = sum(1 for p in hits if min(p[:3]) > 150 and max(p[:3]) - min(p[:3]) < 70)
-            if samples and len(hits) * 2 > samples and highlights >= 3:
+            if glints and samples and len(hits) * 2 > samples and highlights >= 3:
                 # specular highlight (eye glint): tiny but essential, keep it pure white
                 line.append(HIGHLIGHT)
             elif samples and len(hits) * 2 > samples:
@@ -245,8 +245,15 @@ def add_eye_glint(c, dark=150, light=180):
                 c.set(x + 1, y, (*HIGHLIGHT, 255))
 
 
-def pixelate(source, count, cell, names, grid=None, color_distance=38, log=sys.stderr):
-    """Return (sheet Canvas, {name: rect}) for the sprites found in `source`."""
+def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glint=False,
+                    grid=None, color_distance=38, log=sys.stderr):
+    """Return [(name, Canvas)] for the `count` sprites found in `source`.
+
+    With `cell`, every frame is placed in a cell x cell canvas; with
+    `head_anchor` they also share the position of the head (top-most and
+    front-most warm pixels) so a character's face stays still between
+    frames. Without `cell`, each frame is cropped tight with a 1px margin.
+    """
     w, h, px = read_png(source)
     boxes = find_frames(px, w, h, count)
     fitted, phx, phy = estimate_grid(px, boxes)
@@ -257,38 +264,41 @@ def pixelate(source, count, cell, names, grid=None, color_distance=38, log=sys.s
     print(f"{os.path.basename(source)}: {w}x{h}, grid {grid:.2f}px, "
           f"phase ({phx:.2f}, {phy:.2f})", file=log)
 
-    frames = [sample_frame(px, b, grid, phx, phy) for b in boxes]
+    frames = [sample_frame(px, b, grid, phx, phy, glints=eye_glint) for b in boxes]
     for i, f in enumerate(frames):
         fw, fh = len(f[0]), len(f)
         print(f"  frame {i}: {fw}x{fh}", file=log)
-        if fw > cell - 2 or fh > cell - 2:
+        if cell and (fw > cell - 2 or fh > cell - 2):
             raise PixelateError(f"frame {i} ({fw}x{fh}) does not fit a {cell}px cell")
     all_colors = [c for f in frames for row in f for c in row if c is not None]
     palette = build_palette(all_colors, color_distance)
     darkest = min(palette, key=sum)
     print(f"  palette: {len(palette)} colours", file=log)
 
-    # Anchor every frame on the head (top-most and front-most warm pixels)
-    # so the face stays still while the wings and body move between frames.
-    anchors = []
-    for f in frames:
-        bright = [(x, y) for y, row in enumerate(f) for x, col in enumerate(row)
-                  if col is not None and col[0] > 140 and col[0] - col[2] > 80]  # warm body colour
-        anchors.append((max(p[0] for p in bright), min(p[1] for p in bright))
-                       if bright else (len(f[0]) // 2, len(f) // 2))
-    # the shared anchor position that keeps every frame inside its cell
-    lo_x = max(ax + 1 for ax, _ in anchors)
-    hi_x = min(cell - 1 - len(f[0]) + ax for f, (ax, _) in zip(frames, anchors))
-    lo_y = max(ay + 1 for _, ay in anchors)
-    hi_y = min(cell - 1 - len(f) + ay for f, (_, ay) in zip(frames, anchors))
-    if lo_x > hi_x or lo_y > hi_y:
-        raise PixelateError(f"frames cannot share an anchor inside a {cell}px cell")
-    tx, ty = (lo_x + hi_x) // 2, (lo_y + hi_y) // 2
+    if cell and head_anchor:
+        anchors = []
+        for f in frames:
+            warm = [(x, y) for y, row in enumerate(f) for x, col in enumerate(row)
+                    if col is not None and col[0] > 140 and col[0] - col[2] > 80]
+            anchors.append((max(p[0] for p in warm), min(p[1] for p in warm))
+                           if warm else (len(f[0]) // 2, len(f) // 2))
+        # the shared anchor position that keeps every frame inside its cell
+        lo_x = max(ax + 1 for ax, _ in anchors)
+        hi_x = min(cell - 1 - len(f[0]) + ax for f, (ax, _) in zip(frames, anchors))
+        lo_y = max(ay + 1 for _, ay in anchors)
+        hi_y = min(cell - 1 - len(f) + ay for f, (_, ay) in zip(frames, anchors))
+        if lo_x > hi_x or lo_y > hi_y:
+            raise PixelateError(f"frames cannot share an anchor inside a {cell}px cell")
+        tx, ty = (lo_x + hi_x) // 2, (lo_y + hi_y) // 2
+        offsets = [(tx - ax, ty - ay) for ax, ay in anchors]
+    elif cell:
+        offsets = [((cell - len(f[0])) // 2, (cell - len(f)) // 2) for f in frames]
+    else:
+        offsets = [(1, 1)] * len(frames)
 
     items = []
-    for name, f, (ax, ay) in zip(names, frames, anchors):
-        c = Canvas(cell, cell)
-        ox, oy = tx - ax, ty - ay
+    for name, f, (ox, oy) in zip(names, frames, offsets):
+        c = Canvas(cell or len(f[0]) + 2, cell or len(f) + 2)
         for y, row in enumerate(f):
             for x, col in enumerate(row):
                 if col is not None:
@@ -300,9 +310,17 @@ def pixelate(source, count, cell, names, grid=None, color_distance=38, log=sys.s
                 q = (x + dx, y + dy)
                 if q not in solid and c.inside(*q) and sum(c.get(x, y)[:3]) > sum(darkest) + 60:
                     c.set(*q, (*darkest, 255))
-        add_eye_glint(c)
+        if eye_glint:
+            add_eye_glint(c)
         items.append((name, c))
-    return pack_row(items, pad=2)
+    return items
+
+
+def pixelate(source, count, cell, names, grid=None, color_distance=38, log=sys.stderr):
+    """Character frames: cells sharing a head anchor, eyes with a glint.
+    Returns (sheet Canvas, {name: rect})."""
+    return pack_row(pixelate_frames(source, count, names, cell, head_anchor=True, eye_glint=True,
+                                    grid=grid, color_distance=color_distance, log=log), pad=2)
 
 
 def main():

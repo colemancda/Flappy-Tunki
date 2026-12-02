@@ -23,5 +23,6 @@ struct GameView: View {
             .ignoresSafeArea()
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
+            .onAppear { GameCenter.shared.authenticate() }
     }
 }

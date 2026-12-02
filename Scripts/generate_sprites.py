@@ -183,15 +183,8 @@ INK = rgb(34, 20, 28)            # universal dark outline
 ORANGE_HI = rgb(255, 176, 64)
 ORANGE = rgb(250, 112, 22)
 ORANGE_SH = rgb(206, 66, 18)
-ORANGE_DEEP = rgb(150, 40, 24)
-WING = rgb(42, 38, 52)
-WING_HI = rgb(84, 78, 100)
-TERTIAL = rgb(178, 184, 196)
-TERTIAL_SH = rgb(128, 134, 150)
 BEAK = rgb(248, 206, 70)
-LEG = rgb(236, 160, 44)
 WHITE = rgb(255, 255, 255)
-BLACK = rgb(18, 16, 22)
 
 STONE_HI = rgb(170, 176, 160)
 STONE = rgb(128, 136, 124)
@@ -205,97 +198,20 @@ VINE = rgb(52, 120, 56)
 VINE_HI = rgb(100, 170, 70)
 
 # ---------------------------------------------------------------------------
-# Tunki (Andean cock-of-the-rock) frames, 32x32, facing right
+# Tunki (Andean cock-of-the-rock) frames, 52x52, facing right
+#
+# Built from the painted source sheet in Art/Source by snapping it to its
+# pixel grid (see pixelate_sheet.py). Shown at 1 point per pixel.
 # ---------------------------------------------------------------------------
 
-TUNKI_SIZE = 32
-
-WINGS = {
-    "up":    [(9, 19), (15, 19), (14, 12), (11, 5), (7, 3), (4, 5), (6, 12)],
-    "mid":   [(16, 17), (16, 21), (9, 24), (2, 24), (0, 21), (6, 17)],
-    "down":  [(9, 18), (16, 18), (15, 23), (12, 29), (8, 31), (6, 28), (7, 22)],
-    "glide": [(17, 17), (17, 20), (7, 22), (0, 21), (0, 19), (5, 16)],
-}
+TUNKI_SOURCE = os.path.join("Art", "Source", "tunki_sheet.png")
+TUNKI_CELL = 52
+TUNKI_FRAMES = ["tunki_flap_0", "tunki_flap_1", "tunki_flap_2", "tunki_glide", "tunki_hit"]
 
 
-def shift(pts, dx, dy):
-    return [(x + dx, y + dy) for x, y in pts]
-
-
-def draw_tunki(wing, hurt=False):
-    c = Canvas(TUNKI_SIZE, TUNKI_SIZE)
-
-    # Tail: short, dark wedge
-    tail = polygon([(6, 19), (0, 18), (0, 22), (6, 23)])
-    c.fill(tail, WING)
-    c.fill(rim(tail, 0, -1), WING_HI)
-
-    # Body, round head and the signature disc crest that hides the beak
-    body = ellipse(13, 20, 9, 6)
-    head = circle(21, 14, 5)
-    crest = ellipse(22, 9, 6, 5)
-    crest |= polygon([(23, 6), (28, 9), (27, 12), (24, 12)])
-    orange = body | head | crest
-    c.fill(orange, ORANGE)
-    c.fill(rim(orange, 0, 1, 2), ORANGE_SH)
-    c.fill(rim(orange, 0, 1, 1) & body, ORANGE_DEEP)
-    c.fill(rim(crest, -1, -1, 1), ORANGE_HI)
-    c.fill(rim(head | body, 0, -1, 1) - crest, ORANGE_HI)
-    # groove where the crest meets the back of the head and the face
-    groove = {(x, y) for x, y in crest
-              if ((x - 1, y) in orange and (x - 1, y) not in crest)
-              or ((x, y + 1) in orange and (x, y + 1) not in crest)}
-    c.fill(groove, ORANGE_DEEP)
-    # feather texture on the disc
-    for x, y in [(19, 7), (21, 6), (23, 7), (25, 8), (21, 9), (24, 10)]:
-        c.set(x, y, ORANGE_HI if y < 9 else ORANGE_SH)
-
-    # Beak peeking out under the crest
-    c.fill({(26, 13), (27, 13), (26, 14)}, BEAK)
-
-    # Pale grey tertials on the back
-    tert = polygon([(6, 18), (12, 17), (14, 20), (8, 22)])
-    c.fill(tert, TERTIAL)
-    c.fill(rim(tert, 0, 1), TERTIAL_SH)
-
-    # Wing
-    w = polygon(WINGS[wing])
-    c.fill(w, WING)
-    c.fill(rim(w, 0, -1) | rim(w, 1, 0), WING_HI)
-    # feather separations
-    for x, y in w:
-        if (x + y) % 4 == 0 and (x, y) not in rim(w, 0, -1) and hash2(x, y, 3) % 3 == 0:
-            c.set(x, y, BLACK)
-
-    # Legs, tucked
-    c.fill({(12, 26), (13, 27), (16, 26), (17, 27)}, LEG)
-
-    # Eye
-    if hurt:
-        c.fill({(21, 14), (23, 14), (22, 15), (21, 16), (23, 16)}, BLACK)
-    else:
-        c.fill({(22, 14), (22, 15)}, WHITE)
-        c.fill({(23, 14), (23, 15)}, BLACK)
-
-    outline(c, INK)
-
-    if hurt:
-        # loose feathers
-        for x, y, col in [(3, 6, ORANGE), (4, 6, ORANGE_SH), (27, 25, WING), (28, 26, WING),
-                          (2, 27, ORANGE), (29, 3, ORANGE_HI)]:
-            c.set(x, y, col)
-    return c
-
-
-def build_tunki():
-    frames = [
-        ("tunki_flap_0", draw_tunki("up")),
-        ("tunki_flap_1", draw_tunki("mid")),
-        ("tunki_flap_2", draw_tunki("down")),
-        ("tunki_glide", draw_tunki("glide")),
-        ("tunki_hit", draw_tunki("up", hurt=True)),
-    ]
-    return pack_row(frames, pad=2)
+def build_tunki(root):
+    from pixelate_sheet import pixelate  # imports this module, so load lazily
+    return pixelate(os.path.join(root, TUNKI_SOURCE), len(TUNKI_FRAMES), TUNKI_CELL, TUNKI_FRAMES)
 
 
 # ---------------------------------------------------------------------------
@@ -956,7 +872,6 @@ def write_previews(sheets, out_dir):
         s.blit(cap_up, px - 4, bot_start - 14)
     for x in range(0, W, 64):
         s.blit(sheets["ground.png"][0], x, H - 48)
-    s.blit(get("tunki.png", "tunki_flap_0"), 88, 176)
     s.blit(get("ui.png", "label_score"), (W - get("ui.png", "label_score").w) // 2, 34)
     d0, d5 = get("ui.png", "digit_big_0"), get("ui.png", "digit_big_5")
     s.blit(d0, W // 2 - d0.w, 46)
@@ -964,7 +879,9 @@ def write_previews(sheets, out_dir):
     tap = get("ui.png", "label_tap")
     s.blit(tap, 100 - tap.w // 2, 110)
     s.blit(get("ui.png", "hand"), 94, 122)
-    s.scaled(2).save(os.path.join(out_dir, "preview_gameplay.png"))
+    out = s.scaled(2)  # to points; the Tunki is drawn at 1 point per pixel
+    out.blit(get("tunki.png", "tunki_flap_0"), 170, 340)
+    out.save(os.path.join(out_dir, "preview_gameplay.png"))
 
     # contact sheet of the packed sprite sheets on a checkerboard
     order = ["tunki.png", "pillars.png", "waterfall.png", "ground.png", "ui.png"]
@@ -985,6 +902,10 @@ def write_previews(sheets, out_dir):
 # ---------------------------------------------------------------------------
 
 
+# Sheets drawn at a finer pixel scale than the default 2 points per pixel.
+POINTS_PER_PIXEL = {"tunki.png": 1}
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -993,7 +914,7 @@ def main():
     args = ap.parse_args()
 
     sheets = {
-        "tunki.png": build_tunki(),
+        "tunki.png": build_tunki(root),
         "pillars.png": build_pillars(),
         "ground.png": single("ground", draw_ground()),
         "sky.png": single("sky", draw_sky()),
@@ -1006,7 +927,7 @@ def main():
     }
 
     manifest = {
-        "pointsPerPixel": 2,
+        "pointsPerPixel": 2,  # default; a sheet's own value overrides it
         "filtering": "nearest",
         "origin": "top-left; SpriteKit texture rects are bottom-left, flip y",
         "animations": {
@@ -1023,7 +944,10 @@ def main():
     }
     for name, (canvas, frames) in sheets.items():
         canvas.save(os.path.join(args.out, name))
-        manifest["sheets"][name] = {"size": [canvas.w, canvas.h], "frames": frames}
+        entry = {"size": [canvas.w, canvas.h], "frames": frames}
+        if name in POINTS_PER_PIXEL:
+            entry["pointsPerPixel"] = POINTS_PER_PIXEL[name]
+        manifest["sheets"][name] = entry
     with open(os.path.join(args.out, "sprites.json"), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")

@@ -183,19 +183,14 @@ INK = rgb(34, 20, 28)            # universal dark outline
 ORANGE_HI = rgb(255, 176, 64)
 ORANGE = rgb(250, 112, 22)
 ORANGE_SH = rgb(206, 66, 18)
-BEAK = rgb(248, 206, 70)
 WHITE = rgb(255, 255, 255)
 
 STONE_HI = rgb(170, 176, 160)
 STONE = rgb(128, 136, 124)
 STONE_SH = rgb(92, 100, 94)
-STONE_SEAM = rgb(58, 64, 62)
 STONE_INK = rgb(34, 40, 40)
 MOSS_HI = rgb(140, 190, 70)
 MOSS = rgb(86, 146, 58)
-MOSS_SH = rgb(48, 98, 50)
-VINE = rgb(52, 120, 56)
-VINE_HI = rgb(100, 170, 70)
 
 # ---------------------------------------------------------------------------
 # Tunki (Andean cock-of-the-rock) frames, 52x52, facing right
@@ -215,143 +210,84 @@ def build_tunki(root):
 
 
 # ---------------------------------------------------------------------------
-# Inca stone pillars
+# Inca stone pillars, built from the painted source sheet in Art/Source.
+# Shown at 1 point per pixel. All pieces are centred on the pillar's x.
 # ---------------------------------------------------------------------------
 
-PILLAR_W = 32
+PILLAR_SOURCE = os.path.join("Art", "Source", "pillars_sheet.png")
 
 
-def stone_block(c, x0, y0, w, h, rng, moss_chance=0.35):
-    """One pillow-faced ashlar block with seams on its right and bottom."""
-    face = rect(x0, y0, w - 1, h - 1)
-    corners = {(x0, y0), (x0 + w - 2, y0), (x0, y0 + h - 2), (x0 + w - 2, y0 + h - 2)}
-    face -= corners
-    c.fill(face, STONE)
-    c.fill(rim(face, -1, -1), STONE_HI)
-    c.fill(rim(face, 1, 1), STONE_SH)
-    c.fill(rect(x0 + w - 1, y0, 1, h) | rect(x0, y0 + h - 1, w, 1) | corners, STONE_SEAM)
-    # pits and cracks
-    for _ in range(rng.randint(0, 2)):
-        px, py = rng.randint(x0 + 2, x0 + w - 4), rng.randint(y0 + 2, y0 + h - 3)
-        c.set(px, py, STONE_SH)
-    # moss creeping along the top edge
-    if rng.random() < moss_chance:
-        start = rng.randint(x0, x0 + max(0, w - 4))
-        for i in range(rng.randint(2, 5)):
-            c.set(start + i, y0, MOSS if i % 2 else MOSS_SH)
-            if rng.random() < 0.4:
-                c.set(start + i, y0 + 1, MOSS_SH)
+def crop_opaque(c):
+    solid = c.opaque()
+    xs = [p[0] for p in solid]
+    ys = [p[1] for p in solid]
+    return crop(c, {"x": min(xs), "y": min(ys), "w": max(xs) - min(xs) + 1, "h": max(ys) - min(ys) + 1})
 
 
-def round_column(c, x0, w, y0, h):
-    """Darken the sides so the shaft reads as a rounded column."""
-    for y in range(y0, y0 + h):
-        for x, col in [(x0, STONE_INK), (x0 + w - 1, STONE_INK)]:
-            c.set(x, y, col)
-        for x in (x0 + w - 2, x0 + w - 3):
-            cur = c.get(x, y)
-            if cur is not None and cur != STONE_SEAM:
-                c.set(x, y, lerp_color(cur, STONE_INK, 0.45))
-        cur = c.get(x0 + 1, y)
-        if cur is not None and cur != STONE_SEAM:
-            c.set(x0 + 1, y, STONE_HI)
+def is_dark(col):
+    return col is not None and sum(col[:3]) < 200
 
 
-def draw_pillar_body():
-    """32x16 tile; tiles vertically (two 8px courses in running bond)."""
-    c = Canvas(PILLAR_W, 16)
-    rng = random.Random(7)
-    x = 0
-    for w in (12, 10, 10):
-        stone_block(c, x, 0, w, 8, rng)
-        x += w
-    x = 0
-    for w in (6, 13, 13):
-        stone_block(c, x, 8, w, 8, rng)
-        x += w
-    round_column(c, 0, PILLAR_W, 0, 16)
+def vertical_tile(shaft):
+    """Cut the shaft between two mortar lines two courses apart (running
+    bond repeats every two courses), choosing the pair whose joints match."""
+    inner = range(4, shaft.w - 4)
+    mortar = [y for y in range(shaft.h)
+              if sum(is_dark(shaft.get(x, y)) for x in inner) >= 0.8 * len(inner)]
+
+    def joints(y):
+        return [is_dark(shaft.get(x, y)) for x in inner]
+
+    best = None
+    for top, bottom in zip(mortar, mortar[2:]):
+        if bottom + 3 >= shaft.h:
+            break
+        score = sum(a == b for k in (1, 2, 3) for a, b in zip(joints(top + k), joints(bottom + k)))
+        if best is None or score > best[0]:
+            best = (score, top, bottom)
+    _, top, bottom = best
+    return crop(shaft, {"x": 0, "y": top, "w": shaft.w, "h": bottom - top})
+
+
+def widen(c, width):
+    """Repeat the column inside a stone face that crosses no vertical joint."""
+    while c.w < width:
+        candidates = [x for x in range(c.w // 4, 3 * c.w // 4)
+                      if not any(is_dark(c.get(x, y)) or is_dark(c.get(x + 1, y))
+                                 for y in range(c.h)
+                                 if not all(is_dark(c.get(i, y)) for i in range(4, c.w - 4)))]
+        x = min(candidates, key=lambda i: abs(i - c.w / 2)) if candidates else c.w // 2
+        out = Canvas(c.w + 1, c.h)
+        for y in range(c.h):
+            out.px[y] = c.px[y][:x + 1] + c.px[y][x:]
+        c = out
     return c
 
 
-def draw_lintel(c, x0, y0, w, h, rng):
-    stone_block(c, x0, y0, w // 2, h, rng, moss_chance=0)
-    stone_block(c, x0 + w // 2, y0, w - w // 2, h, rng, moss_chance=0)
-    for y in range(y0, y0 + h):
-        c.set(x0, y, STONE_INK)
-        c.set(x0 + w - 1, y, STONE_INK)
-    for x in range(x0, x0 + w):
-        c.set(x, y0 + h - 1, STONE_INK)
+def solid_rows(c, fraction=0.6):
+    """Rows that are mostly stone, as opposed to plants and vines."""
+    return [y for y in range(c.h) if sum(1 for x in range(c.w) if c.get(x, y)) >= fraction * c.w]
 
 
-def draw_cap_up():
-    """Cap for the bottom pillar: lintel with moss and plants on top. 40x24."""
-    c = Canvas(40, 24)
-    rng = random.Random(11)
-    draw_lintel(c, 0, 14, 40, 10, rng)
-    # moss blanket over the top edge
-    moss = set()
-    for x in range(0, 40):
-        depth = 2 + (hash2(x, 1, 5) % 3)
-        bump = 1 if hash2(x, 2, 5) % 4 == 0 else 0
-        for y in range(14 - bump, 14 + depth):
-            moss.add((x, y))
-    c.fill(moss, MOSS)
-    c.fill(rim(moss, 0, -1), MOSS_HI)
-    c.fill(rim(moss, 0, 1), MOSS_SH)
-    # fern on the left
-    for i, (x, y) in enumerate([(5, 13), (4, 12), (4, 11), (3, 10), (3, 9), (2, 8), (2, 7)]):
-        c.set(x, y, VINE if i % 2 else VINE_HI)
-        c.set(x - 1, y + 1, VINE)
-        c.set(x + 1, y + 1, VINE_HI)
-    for i, (x, y) in enumerate([(9, 13), (10, 12), (11, 11), (11, 10), (12, 9)]):
-        c.set(x, y, VINE)
-        c.set(x + 1, y + 1, VINE_HI)
-    # bromeliad in the middle-right with an orange bloom
-    leaves = [(26, 13), (25, 12), (24, 11), (23, 10), (28, 13), (29, 12), (30, 11), (31, 10),
-              (27, 13), (27, 12), (27, 11), (27, 10)]
-    c.fill(set(leaves), VINE)
-    c.fill({(24, 11), (30, 11)}, VINE_HI)
-    c.fill({(27, 9), (26, 8), (28, 8), (27, 7)}, ORANGE)
-    c.fill({(27, 8)}, BEAK)
-    c.fill({(27, 6)}, ORANGE_HI)
-    # tiny flowers
-    c.set(17, 12, rgb(236, 110, 160))
-    c.set(35, 12, rgb(250, 230, 120))
-    outline(c, STONE_INK)
-    return c
-
-
-def draw_cap_down():
-    """Cap for the top pillar: lintel with vines hanging into the gap. 40x26."""
-    c = Canvas(40, 26)
-    rng = random.Random(13)
-    draw_lintel(c, 0, 0, 40, 10, rng)
-    moss = set()
-    for x in range(0, 40):
-        depth = 1 + (hash2(x, 3, 9) % 3)
-        for y in range(10 - depth, 11 + (1 if hash2(x, 4, 9) % 5 == 0 else 0)):
-            moss.add((x, y))
-    c.fill(moss, MOSS)
-    c.fill(rim(moss, 0, 1), MOSS_SH)
-    c.fill(rim(moss, 0, -1), MOSS_HI)
-    # hanging vines
-    for vx, length, sway in [(3, 13, 1), (9, 8, -1), (15, 14, 1), (24, 6, 1), (31, 11, -1), (37, 7, 1)]:
-        for i in range(length):
-            x = vx + (sway if (i // 4) % 2 else 0)
-            y = 11 + i
-            c.set(x, y, VINE if i % 3 else VINE_HI)
-            if i % 4 == 2:
-                c.set(x + sway, y, VINE_HI)  # leaf
-    outline(c, STONE_INK)
-    return c
-
-
-def build_pillars():
-    return pack_row([
-        ("pillar_body", draw_pillar_body()),
-        ("pillar_cap_up", draw_cap_up()),
-        ("pillar_cap_down", draw_cap_down()),
-    ], pad=2)
+def build_pillars(root):
+    from pixelate_sheet import pixelate_frames  # imports this module, so load lazily
+    pieces = dict(pixelate_frames(os.path.join(root, PILLAR_SOURCE), 3,
+                                  ["pillar_cap_up", "shaft", "pillar_cap_down"]))
+    cap_up = crop_opaque(pieces["pillar_cap_up"])
+    cap_down = crop_opaque(pieces["pillar_cap_down"])
+    # the cap's own shaft section (its bottom row) sets the shaft width
+    bottom = [x for x in range(cap_up.w) if cap_up.get(x, cap_up.h - 1)]
+    body = widen(vertical_tile(crop_opaque(pieces["shaft"])), max(bottom) - min(bottom) + 1)
+    sheet, frames = pack_row([("pillar_body", body), ("pillar_cap_up", cap_up),
+                              ("pillar_cap_down", cap_down)], pad=2)
+    info = {
+        "shaftWidth": body.w,
+        # first stone row of the up cap / last stone row of the down cap;
+        # plants above and vines below are decoration, not collision
+        "capUpSolidTop": solid_rows(cap_up)[0],
+        "capDownSolidBottom": solid_rows(cap_down)[-1],
+    }
+    return sheet, frames, info
 
 
 # ---------------------------------------------------------------------------
@@ -857,30 +793,40 @@ def write_previews(sheets, out_dir):
     s.blit(get("waterfall.png", "waterfall_1"), 30, 320 - 95)
     s.blit(sheets["jungle.png"][0], -60, 380 - 110)
 
+    out = s.scaled(2)  # background in points; sprites below are 1 point per pixel
+
     body = get("pillars.png", "pillar_body")
     cap_up = get("pillars.png", "pillar_cap_up")
     cap_down = get("pillars.png", "pillar_cap_down")
-    for px, gap_y in [(40, 170), (150, 230)]:
-        gap = 82
-        top_end = gap_y - gap // 2
-        for y in range(top_end - 10, -16, -16):
-            s.blit(body, px, y - 16 + 10)
-        s.blit(cap_down, px - 4, top_end - 10)
-        bot_start = gap_y + gap // 2
-        for y in range(bot_start + 10, 380, 16):
-            s.blit(body, px, y)
-        s.blit(cap_up, px - 4, bot_start - 14)
+    info = sheets["pillars.png"][2]
+    ground_top, gap = 2 * (H - 48), 165
+    for cx, gap_y in [(100, 330), (320, 460)]:
+        # top pillar: down cap's last stone row ends the pillar above the gap
+        y = gap_y - gap // 2 - info["capDownSolidBottom"] - 1
+        out.blit(cap_down, cx - cap_down.w // 2, y)
+        while y > 0:
+            y -= body.h
+            out.blit(body, cx - body.w // 2, y)
+        # bottom pillar: up cap's first stone row starts the pillar below the gap
+        y = gap_y + gap // 2 - info["capUpSolidTop"]
+        out.blit(cap_up, cx - cap_up.w // 2, y)
+        y += cap_up.h
+        while y < ground_top:
+            out.blit(body, cx - body.w // 2, y)
+            y += body.h
+
+    fg = Canvas(W, H)
     for x in range(0, W, 64):
-        s.blit(sheets["ground.png"][0], x, H - 48)
-    s.blit(get("ui.png", "label_score"), (W - get("ui.png", "label_score").w) // 2, 34)
+        fg.blit(sheets["ground.png"][0], x, H - 48)
+    fg.blit(get("ui.png", "label_score"), (W - get("ui.png", "label_score").w) // 2, 34)
     d0, d5 = get("ui.png", "digit_big_0"), get("ui.png", "digit_big_5")
-    s.blit(d0, W // 2 - d0.w, 46)
-    s.blit(d5, W // 2 + 1, 46)
+    fg.blit(d0, W // 2 - d0.w, 46)
+    fg.blit(d5, W // 2 + 1, 46)
     tap = get("ui.png", "label_tap")
-    s.blit(tap, 100 - tap.w // 2, 110)
-    s.blit(get("ui.png", "hand"), 94, 122)
-    out = s.scaled(2)  # to points; the Tunki is drawn at 1 point per pixel
-    out.blit(get("tunki.png", "tunki_flap_0"), 170, 340)
+    fg.blit(tap, 100 - tap.w // 2, 110)
+    fg.blit(get("ui.png", "hand"), 94, 122)
+    out.blit(fg.scaled(2), 0, 0)
+    out.blit(get("tunki.png", "tunki_flap_0"), 170, 360)
     out.save(os.path.join(out_dir, "preview_gameplay.png"))
 
     # contact sheet of the packed sprite sheets on a checkerboard
@@ -903,7 +849,7 @@ def write_previews(sheets, out_dir):
 
 
 # Sheets drawn at a finer pixel scale than the default 2 points per pixel.
-POINTS_PER_PIXEL = {"tunki.png": 1}
+POINTS_PER_PIXEL = {"tunki.png": 1, "pillars.png": 1}
 
 
 def main():
@@ -915,7 +861,7 @@ def main():
 
     sheets = {
         "tunki.png": build_tunki(root),
-        "pillars.png": build_pillars(),
+        "pillars.png": build_pillars(root),
         "ground.png": single("ground", draw_ground()),
         "sky.png": single("sky", draw_sky()),
         "clouds.png": single("clouds", draw_clouds()),
@@ -942,7 +888,8 @@ def main():
         },
         "sheets": {},
     }
-    for name, (canvas, frames) in sheets.items():
+    manifest["pillar"] = sheets["pillars.png"][2]
+    for name, (canvas, frames, *_) in sheets.items():
         canvas.save(os.path.join(args.out, name))
         entry = {"size": [canvas.w, canvas.h], "frames": frames}
         if name in POINTS_PER_PIXEL:

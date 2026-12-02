@@ -24,11 +24,15 @@ final class GameCenter {
         var identifier: String { "com.colemancda.FlappyTunki." + rawValue }
     }
 
+    /// The all-time best score leaderboard, as set up in App Store Connect.
+    static let bestScoreLeaderboard = "com.colemancda.FlappyTunki.best_score"
+
     private enum Key {
         static let best = "bestScore"
         static let rounds = "roundsPlayed"
         static let pillars = "pillarsPassed"
         static let reported = "reportedAchievements"
+        static let submittedBest = "submittedBestScore"
     }
 
     private let defaults = UserDefaults.standard
@@ -49,6 +53,7 @@ final class GameCenter {
                 if self.isAuthenticated {
                     GKAccessPoint.shared.location = .topLeading
                     self.reportProgress()
+                    self.submitBestScore()
                 }
             }
         }
@@ -64,6 +69,30 @@ final class GameCenter {
         defaults.set(defaults.integer(forKey: Key.rounds) + 1, forKey: Key.rounds)
         defaults.set(defaults.integer(forKey: Key.pillars) + score, forKey: Key.pillars)
         reportProgress()
+        submit(score: score)
+    }
+
+    /// Sends a round's score to the leaderboard, which keeps each player's best.
+    private func submit(score: Int) {
+        guard isAuthenticated, score > 0 else { return }
+        let best = defaults.integer(forKey: Key.best)
+        Task {
+            do {
+                try await GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local,
+                                                    leaderboardIDs: [Self.bestScoreLeaderboard])
+                if score >= best { self.defaults.set(best, forKey: Key.submittedBest) }
+            } catch {
+                // The best score is sent again at the next sign-in.
+            }
+        }
+    }
+
+    /// Sends the saved best score if the leaderboard hasn't had it yet, such
+    /// as one set while signed out.
+    private func submitBestScore() {
+        let best = defaults.integer(forKey: Key.best)
+        guard best > defaults.integer(forKey: Key.submittedBest) else { return }
+        submit(score: best)
     }
 
     /// Percent complete of every achievement, from what's stored.

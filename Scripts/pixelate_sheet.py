@@ -101,15 +101,51 @@ def knock_out_sky(px, w, h, min_level=215, max_spread=30):
                 stack.append(q)
 
 
-def knock_out_magenta(px, w, h):
+def knock_out_magenta(px, w, h, shadows=False):
     """Make a magenta (#FF00FF) chroma-key background transparent, including
     pockets enclosed by the artwork and blended magenta at its edges."""
     for y in range(h):
         row = px[y]
         for x in range(w):
             r, g, b, a = row[x]
-            if r > 150 and b > 150 and g < min(r, b) - 80:
+            # bright magenta, and with `shadows` darker magenta too
+            # (drop shadows painted onto the key)
+            if (r > 150 and b > 150 and g < min(r, b) - 80) or (shadows and
+                    r > 70 and b > 70 and abs(r - b) < 60 and g < 0.45 * min(r, b)):
                 row[x] = (r, g, b, 0)
+
+
+def _merge_runs(occupied, count):
+    """Runs of True in `occupied`, merged across the smallest gaps until
+    exactly `count` remain."""
+    runs, i, n = [], 0, len(occupied)
+    while i < n:
+        if occupied[i]:
+            start = i
+            while i < n and occupied[i]:
+                i += 1
+            runs.append([start, i])
+        i += 1
+    if len(runs) < count:
+        raise ValueError(f"found {len(runs)} separate items, expected {count}")
+    while len(runs) > count:
+        gaps = [runs[k + 1][0] - runs[k][1] for k in range(len(runs) - 1)]
+        k = gaps.index(min(gaps))
+        runs[k:k + 2] = [[runs[k][0], runs[k + 1][1]]]
+    return runs
+
+
+def find_grid_frames(px, w, h, counts, alpha_min=128):
+    """Items laid out in rows: `counts` gives how many items each row holds.
+    Rows are split first, then each row is split into its items."""
+    row_has = [any(px[y][x][3] >= alpha_min for x in range(w)) for y in range(h)]
+    boxes = []
+    for (y0, y1), count in zip(_merge_runs(row_has, len(counts)), counts):
+        col_has = [any(px[y][x][3] >= alpha_min for y in range(y0, y1)) for x in range(w)]
+        for x0, x1 in _merge_runs(col_has, count):
+            ys = [y for y in range(y0, y1) if any(px[y][x][3] >= alpha_min for x in range(x0, x1))]
+            boxes.append((x0, min(ys), x1, max(ys) + 1))
+    return boxes
 
 
 def find_frames(px, w, h, count, alpha_min=128):
@@ -283,11 +319,13 @@ def pixelate_frames(source, count, names, cell=None, head_anchor=False, eye_glin
     frames. Without `cell`, each frame is cropped tight with a 1px margin.
     """
     w, h, px = read_png(source)
-    if sky == "magenta":  # chroma-key background to knock out first
-        knock_out_magenta(px, w, h)
+    if sky in ("magenta", "magenta_shadows"):  # chroma-key background to knock out first
+        knock_out_magenta(px, w, h, shadows=sky == "magenta_shadows")
     elif sky:  # plain light background to knock out first
         knock_out_sky(px, w, h)
-    boxes = find_frames(px, w, h, count)
+    # `count` is an item count for one row, or a list of per-row counts
+    boxes = (find_grid_frames(px, w, h, count) if isinstance(count, (list, tuple))
+             else find_frames(px, w, h, count))
     fitted, phx, phy = estimate_grid(px, boxes)
     if grid:
         phx, phy = _fit(_edges(px, boxes, 0), grid)[1], _fit(_edges(px, boxes, 1), grid)[1]

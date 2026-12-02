@@ -291,53 +291,45 @@ def build_pillars(root):
 
 
 # ---------------------------------------------------------------------------
-# Ground
+# Ground, built from the painted source strip in Art/Source. Shown at
+# 1 point per pixel; tiles horizontally.
 # ---------------------------------------------------------------------------
 
-GRASS_HI = rgb(150, 210, 80)
-GRASS = rgb(90, 166, 60)
-GRASS_SH = rgb(52, 116, 48)
-SOIL_HI = rgb(128, 84, 52)
-SOIL = rgb(98, 62, 40)
-SOIL_SH = rgb(72, 44, 32)
-SOIL_DEEP = rgb(46, 30, 24)
+GROUND_SOURCE = os.path.join("Art", "Source", "ground_sheet.png")
 
 
-def draw_ground():
-    """64x48, tiles horizontally."""
-    W, H = 64, 48
-    c = Canvas(W, H)
-    for x in range(W):
-        blade = hash2(x, 0, 21) % 5
-        top = 4 - min(blade, 4)
-        for y in range(top, 4):
-            c.set(x, y, GRASS_HI if y == top else GRASS)
-        for y in range(4, 11):
-            c.set(x, y, GRASS if y > 5 else GRASS_HI)
-        wave = 11 + round(1.5 * math.sin(2 * math.pi * x / 16)) + (hash2(x, 1, 21) % 2)
-        for y in range(9, wave + 1):
-            c.set(x, y, GRASS_SH)
-        for y in range(wave + 1, H):
-            strata = 26 + round(2 * math.sin(2 * math.pi * x / 32 + 1))
-            if y == wave + 1:
-                col = SOIL_DEEP
-            elif y in (strata, strata + 1):
-                col = SOIL_SH
-            elif y > 40:
-                col = SOIL_SH if (x + y) % 2 == 0 and y == 41 else SOIL_DEEP if y > 41 else SOIL
-            else:
-                col = SOIL
-            c.set(x, y, col)
-    # pebbles (placed away from the seam so the tile wraps cleanly)
-    for px, py, w in [(8, 18, 4), (27, 31, 3), (44, 20, 5), (55, 35, 3), (17, 37, 2)]:
-        peb = ellipse(px, py, w / 2, 1.5)
-        c.fill(peb, SOIL_HI)
-        c.fill(rim(peb, 0, 1), SOIL_SH)
-    # roots
-    for x0, y0 in [(5, 14), (36, 15)]:
-        for i in range(6):
-            c.set(x0 + i // 2, y0 + i, SOIL_SH)
-    return c
+def column_mismatch(c, x0, x1):
+    """Pixels that differ noticeably between columns x0 and x1."""
+    n = 0
+    for y in range(c.h):
+        p, q = c.get(x0, y), c.get(x1, y)
+        if (p is None) != (q is None):
+            n += 1
+        elif p is not None and sum(abs(p[i] - q[i]) for i in range(3)) > 60:
+            n += 1
+    return n
+
+
+def horizontal_tile(strip, min_width=60):
+    """Cut one seamless repeat out of a strip painted as a repeating pattern."""
+    def mean_mismatch(period):
+        xs = range(0, strip.w - period)
+        return sum(column_mismatch(strip, x, x + period) for x in xs) / len(xs)
+
+    period = min(range(min_width, strip.w - 10), key=mean_mismatch)
+    x0 = min(range(0, strip.w - period), key=lambda x: column_mismatch(strip, x, x + period))
+    return crop(strip, {"x": x0, "y": 0, "w": period, "h": strip.h})
+
+
+def build_ground(root):
+    from pixelate_sheet import pixelate_frames  # imports this module, so load lazily
+    (_, strip), = pixelate_frames(os.path.join(root, GROUND_SOURCE), 1, ["ground"],
+                                  sky=True, outline=False)
+    tile = horizontal_tile(crop_opaque(strip))
+    sheet, frames = single("ground", tile)
+    # grass blades poke above the first fully solid row, where the bird lands
+    info = {"solidTop": solid_rows(tile, 1.0)[0]}
+    return sheet, frames, info
 
 
 # ---------------------------------------------------------------------------
@@ -799,7 +791,8 @@ def write_previews(sheets, out_dir):
     cap_up = get("pillars.png", "pillar_cap_up")
     cap_down = get("pillars.png", "pillar_cap_down")
     info = sheets["pillars.png"][2]
-    ground_top, gap = 2 * (H - 48), 165
+    ground = sheets["ground.png"][0]
+    ground_top, gap = 2 * H - ground.h + sheets["ground.png"][2]["solidTop"], 165
     for cx, gap_y in [(100, 330), (320, 460)]:
         # top pillar: down cap's last stone row ends the pillar above the gap
         y = gap_y - gap // 2 - info["capDownSolidBottom"] - 1
@@ -815,9 +808,10 @@ def write_previews(sheets, out_dir):
             out.blit(body, cx - body.w // 2, y)
             y += body.h
 
+    for x in range(0, 2 * W, ground.w):
+        out.blit(ground, x, 2 * H - ground.h)
+
     fg = Canvas(W, H)
-    for x in range(0, W, 64):
-        fg.blit(sheets["ground.png"][0], x, H - 48)
     fg.blit(get("ui.png", "label_score"), (W - get("ui.png", "label_score").w) // 2, 34)
     d0, d5 = get("ui.png", "digit_big_0"), get("ui.png", "digit_big_5")
     fg.blit(d0, W // 2 - d0.w, 46)
@@ -849,7 +843,7 @@ def write_previews(sheets, out_dir):
 
 
 # Sheets drawn at a finer pixel scale than the default 2 points per pixel.
-POINTS_PER_PIXEL = {"tunki.png": 1, "pillars.png": 1}
+POINTS_PER_PIXEL = {"tunki.png": 1, "pillars.png": 1, "ground.png": 1}
 
 
 def main():
@@ -862,7 +856,7 @@ def main():
     sheets = {
         "tunki.png": build_tunki(root),
         "pillars.png": build_pillars(root),
-        "ground.png": single("ground", draw_ground()),
+        "ground.png": build_ground(root),
         "sky.png": single("sky", draw_sky()),
         "clouds.png": single("clouds", draw_clouds()),
         "mountains_far.png": single("mountains_far", draw_mountains_far()),
@@ -889,6 +883,7 @@ def main():
         "sheets": {},
     }
     manifest["pillar"] = sheets["pillars.png"][2]
+    manifest["ground"] = sheets["ground.png"][2]
     for name, (canvas, frames, *_) in sheets.items():
         canvas.save(os.path.join(args.out, name))
         entry = {"size": [canvas.w, canvas.h], "frames": frames}

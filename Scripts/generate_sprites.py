@@ -561,6 +561,77 @@ def build_icon(sheets):
     return icon.scaled(ICON_SIZE // n)
 
 
+# ---------------------------------------------------------------------------
+# Game Center achievements: their text, and a 512x512 image each made from
+# the sprites on the sky (Game Center shows them in a circle)
+# ---------------------------------------------------------------------------
+
+ACHIEVEMENT_PREFIX = "com.colemancda.FlappyTunki."
+ACHIEVEMENTS = [
+    # id, title, before earned, after earned, points, (sheet, frame), grid
+    # (grid: image pixels across, sized so the sprite fits Game Center's circle)
+    ("first_flight", "First Flight", "Fly through your first pair of pillars.",
+     "You flew through your first pair of pillars.", 10, ("tunki.png", "tunki_flap_0"), 85),
+    ("bronze_medal", "Bronze Medal", "Score 10 in one flight.",
+     "You scored 10 in one flight.", 10, ("ui.png", "medal_bronze"), 85),
+    ("silver_medal", "Silver Medal", "Score 20 in one flight.",
+     "You scored 20 in one flight.", 20, ("ui.png", "medal_silver"), 85),
+    ("gold_medal", "Gold Medal", "Score 30 in one flight.",
+     "You scored 30 in one flight.", 30, ("ui.png", "medal_gold"), 85),
+    ("sun_medal", "Medal of the Sun", "Score 40 in one flight.",
+     "You scored 40 in one flight and earned the medal of the sun.", 50, ("ui.png", "medal_sun"), 85),
+    ("pillars_500", "Stone Counter", "Fly past 500 pillars in all.",
+     "You flew past 500 pillars.", 30, ("pillars.png", "pillar_cap_up"), 128),
+    ("rounds_50", "Never Give Up", "Play 50 rounds.",
+     "You played 50 rounds.", 20, ("ui.png", "button_retry"), 85),
+]
+ACHIEVEMENT_IMAGE_SIZE = 512
+
+
+def achievement_image(sheets, sheet, frame, grid):
+    sprite = crop(sheets[sheet][0], sheets[sheet][1][frame])
+    sky = sheets["sky.png"][0]
+    image = Canvas(grid, grid)
+    for y in range(grid):
+        for x in range(grid):
+            image.px[y][x] = sky.px[y * sky.h // grid][x % sky.w]
+    if frame == "pillar_cap_up":  # the capital on its shaft, down to the edge
+        body = crop(sheets[sheet][0], sheets[sheet][1]["pillar_body"])
+        y = sprite.h
+        while y < grid:
+            image.blit(body, (grid - body.w) // 2, y)
+            y += body.h
+        image.blit(sprite, (grid - sprite.w + 1) // 2, 0)
+    else:
+        image.blit(sprite, (grid - sprite.w) // 2, (grid - sprite.h) // 2)
+    for y in range(grid):
+        for x in range(grid):
+            r, g, b, a = image.px[y][x]
+            image.px[y][x] = (r, g, b, 255)
+    # whole pixels only: scale up, then pad any leftover with the edge pixels
+    scaled = image.scaled(ACHIEVEMENT_IMAGE_SIZE // grid)
+    n, off = ACHIEVEMENT_IMAGE_SIZE, (ACHIEVEMENT_IMAGE_SIZE - scaled.w) // 2
+    out = Canvas(n, n)
+    for y in range(n):
+        for x in range(n):
+            out.px[y][x] = scaled.px[min(max(y - off, 0), scaled.h - 1)][min(max(x - off, 0), scaled.w - 1)]
+    return out
+
+
+def write_achievements(sheets, out_dir):
+    entries = []
+    for ident, title, before, after, points, (sheet, frame), grid in ACHIEVEMENTS:
+        achievement_image(sheets, sheet, frame, grid).save(
+            os.path.join(out_dir, ident + ".png"), opaque=True)
+        entries.append({"id": ACHIEVEMENT_PREFIX + ident, "referenceName": title, "title": title,
+                        "preEarnedDescription": before, "earnedDescription": after,
+                        "points": points, "hidden": False, "repeatable": False,
+                        "image": ident + ".png"})
+    with open(os.path.join(out_dir, "achievements.json"), "w") as f:
+        json.dump(entries, f, indent=2)
+        f.write("\n")
+
+
 def write_previews(sheets, out_dir):
     get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
     W, H = 195, 422  # 390x844 points at 2 points per pixel
@@ -712,6 +783,7 @@ def main():
 
     icon_set = os.path.join(root, "FlappyTunki", "Assets.xcassets", "AppIcon.appiconset")
     build_icon(sheets).save(os.path.join(icon_set, "AppIcon.png"), opaque=True)
+    write_achievements(sheets, os.path.join(root, "Art", "Achievements"))
 
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)

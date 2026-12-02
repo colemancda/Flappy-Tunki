@@ -63,12 +63,14 @@ class Canvas:
                 out.px[y][x] = self.px[y // n][x // n]
         return out
 
-    def save(self, path):
+    def save(self, path, opaque=False):
+        """Write a PNG; `opaque` drops the alpha channel (RGB only)."""
         raw = bytearray()
         for row in self.px:
             raw.append(0)
             for c in row:
-                raw.extend(c if c is not None else (0, 0, 0, 0))
+                c = c if c is not None else (0, 0, 0, 0)
+                raw.extend(c[:3] if opaque else c)
 
         def chunk(tag, data):
             body = tag + data
@@ -76,7 +78,7 @@ class Canvas:
                     + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
 
         png = b"\x89PNG\r\n\x1a\n"
-        png += chunk(b"IHDR", struct.pack(">IIBBBBB", self.w, self.h, 8, 6, 0, 0, 0))
+        png += chunk(b"IHDR", struct.pack(">IIBBBBB", self.w, self.h, 8, 2 if opaque else 6, 0, 0, 0))
         png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
         png += chunk(b"IEND", b"")
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -530,6 +532,35 @@ def crop(sheet, f):
     return c
 
 
+# ---------------------------------------------------------------------------
+# App icon: the bird over sky, clouds and grass, from the finished sheets
+# ---------------------------------------------------------------------------
+
+ICON_GRID = 64  # icon pixels across; each becomes a 16x16 block at 1024
+ICON_SIZE = 1024
+
+
+def build_icon(sheets):
+    get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
+    n = ICON_GRID
+    icon = Canvas(n, n)
+    sky = sheets["sky.png"][0]
+    for y in range(n):  # the sky's whole gradient, squeezed into the icon
+        for x in range(n):
+            icon.px[y][x] = sky.px[y * sky.h // n][x % sky.w]
+    clouds = get("clouds.png", "clouds")
+    icon.blit(clouds, -38, 40 - clouds.h // 2)
+    ground = get("ground.png", "ground")
+    icon.blit(ground, -30, n - 2 - sheets["ground.png"][2]["solidTop"])
+    bird = get("tunki.png", "tunki_flap_0")  # wings raised: the bird's best silhouette
+    icon.blit(bird, 5, 3)
+    for y in range(n):  # an app icon is fully opaque
+        for x in range(n):
+            r, g, b, a = icon.px[y][x]
+            icon.px[y][x] = (r, g, b, 255)
+    return icon.scaled(ICON_SIZE // n)
+
+
 def write_previews(sheets, out_dir):
     get = lambda sheet, name: crop(sheets[sheet][0], sheets[sheet][1][name])
     W, H = 195, 422  # 390x844 points at 2 points per pixel
@@ -678,6 +709,9 @@ def main():
     with open(os.path.join(args.out, "sprites.json"), "w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
+
+    icon_set = os.path.join(root, "FlappyTunki", "Assets.xcassets", "AppIcon.appiconset")
+    build_icon(sheets).save(os.path.join(icon_set, "AppIcon.png"), opaque=True)
 
     if args.preview:
         os.makedirs(args.preview, exist_ok=True)

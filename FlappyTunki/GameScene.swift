@@ -1,5 +1,9 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
 import UIKit
+#endif
 
 /// Flappy Tunki: fly the cock-of-the-rock through the gaps between the
 /// Inca pillars. Title → get ready → playing → crash → game over.
@@ -59,7 +63,11 @@ final class GameScene: SKScene {
     // MARK: - Setup
 
     override func didMove(to view: SKView) {
+        #if TUNKI_SDL
+        let scale = view.displayScale
+        #else
         let scale = view.traitCollection.displayScale
+        #endif
         pixelScale = scale > 0 ? scale : 3
         _ = SoundPlayer.shared
         if controller == nil {
@@ -237,7 +245,9 @@ final class GameScene: SKScene {
     private func crash(onGround: Bool) {
         state = .dying
         SoundPlayer.shared.play(.hit)
+        #if !TUNKI_SDL
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        #endif
         flash()
         shake()
         bird.showHit()
@@ -297,9 +307,15 @@ final class GameScene: SKScene {
 
     // MARK: - Input
 
+    #if !TUNKI_SDL
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
-        let point = touch.location(in: hud)
+        tapped(at: touch.location(in: hud))
+    }
+    #endif
+
+    /// A tap or click at a point in the scene (the HUD shares its origin).
+    func tapped(at point: CGPoint) {
         if isGamePaused {
             setPaused(false)
             return

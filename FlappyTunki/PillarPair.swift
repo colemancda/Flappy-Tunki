@@ -1,4 +1,8 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
+#endif
 
 /// A top and a bottom Inca pillar with a gap between them.
 ///

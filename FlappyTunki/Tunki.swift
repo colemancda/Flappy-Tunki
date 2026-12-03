@@ -1,4 +1,8 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
+#endif
 
 /// The Andean cock-of-the-rock the player flies.
 final class Tunki: SKSpriteNode {

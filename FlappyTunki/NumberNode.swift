@@ -1,4 +1,8 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
+#endif
 
 /// A number drawn with the digit sprites.
 final class NumberNode: SKNode {

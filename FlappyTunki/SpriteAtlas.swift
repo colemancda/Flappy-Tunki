@@ -1,5 +1,9 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
 import UIKit
+#endif
 
 /// The sprite sheets and frames described by Art/Sprites/sprites.json.
 ///
@@ -39,18 +43,16 @@ final class SpriteAtlas {
     private var sizes: [String: CGSize] = [:]
 
     private init() {
-        guard let url = Bundle.main.url(forResource: "sprites", withExtension: "json"),
+        guard let url = Self.resource("sprites.json"),
               let data = try? Data(contentsOf: url),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else {
             fatalError("sprites.json is missing from the app bundle")
         }
         self.manifest = manifest
         for (file, sheet) in manifest.sheets {
-            guard let path = Bundle.main.path(forResource: file, ofType: nil),
-                  let image = UIImage(contentsOfFile: path) else {
+            guard let url = Self.resource(file), let texture = Self.loadTexture(url) else {
                 fatalError("\(file) is missing from the app bundle")
             }
-            let texture = SKTexture(image: image)
             texture.filteringMode = .nearest
             let width = CGFloat(sheet.size[0]), height = CGFloat(sheet.size[1])
             let scale = CGFloat(sheet.pointsPerPixel ?? manifest.pointsPerPixel)
@@ -65,6 +67,24 @@ final class SpriteAtlas {
                 sizes[name] = CGSize(width: CGFloat(frame.w) * scale, height: CGFloat(frame.h) * scale)
             }
         }
+    }
+
+    /// A file from Art/Sprites, which the app bundle holds at its top level
+    /// and the SDL build's resource bundle in a Sprites folder.
+    private static func resource(_ file: String) -> URL? {
+        #if TUNKI_SDL
+        Bundle.module.url(forResource: file, withExtension: nil, subdirectory: "Sprites")
+        #else
+        Bundle.main.url(forResource: file, withExtension: nil)
+        #endif
+    }
+
+    private static func loadTexture(_ url: URL) -> SKTexture? {
+        #if TUNKI_SDL
+        SKTexture(contentsOfFile: url.path)
+        #else
+        UIImage(contentsOfFile: url.path).map { SKTexture(image: $0) }
+        #endif
     }
 
     func texture(_ name: String) -> SKTexture {

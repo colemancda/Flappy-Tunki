@@ -1,4 +1,8 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
+#endif
 
 /// A row of one horizontally tiling frame that scrolls to the left.
 ///

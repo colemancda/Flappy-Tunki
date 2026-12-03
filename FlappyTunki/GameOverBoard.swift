@@ -1,4 +1,8 @@
+#if TUNKI_SDL
+import TunkiKit
+#else
 import SpriteKit
+#endif
 
 /// The stone panel shown after a crash: medal, score, best and NEW.
 final class GameOverBoard: SKNode {
